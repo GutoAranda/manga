@@ -7,3 +7,6 @@
 - **Open Food Facts**: dados sob Open Database License (ODbL), consultados no momento da leitura do código.
 - **Fontes**: Bricolage Grotesque e DM Sans, SIL Open Font License.
 - **ZXing** (`@zxing/library`): Apache 2.0.
+- **Desenho anatômico do corpo** (`web/src/corpo-figura.js`, o mesmo usado no Aranda): traçados de
+  [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) 3.2.0,
+  © 2022 Hicham Elabbassi, licença MIT. A figura de perfil (`web/src/corpo-perfil.js`) é desenho próprio do Aranda.

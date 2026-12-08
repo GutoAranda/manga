@@ -2,6 +2,7 @@
 import { supabase } from './supabase.js';
 import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
+import { BODY_STEPS, POSES, SETUP, bodyApi, bodyDue, bodyFigure, cleanNum, figuresReady, lastValues, loadFigures, photoStore } from './corpo.js';
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -111,6 +112,77 @@ async function initRemote(uid){
   touched.clear();S.sync='conta';cacheLocal();flush();render()}
 addEventListener('online',()=>{if(col&&dirty.size)flush()});
 
+/* ---------- corpo: medidas e fotos, os mesmos registros do Aranda ---------- */
+const BLS='manga:corpo',BQ='manga:corpo:fila',BSN='manga:corpo:adiar';
+const B={list:[],view:[],photos:[],every:14,snooze:null,ok:false,cached:false,api:null,ph:null,at:0};
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const bq=()=>lsGet(BQ,[]);
+const btxt=v=>v==null||v===''?'':String(v).replace('.',',');
+const bval=(v,st)=>cleanNum(v,st.max);
+/* Lista mostrada: o que veio da conta mais o que ainda está na fila de envio. O peso do gráfico sai daqui. */
+function bodyApply(){const l=B.list.map(r=>({...r}));
+  bq().forEach(x=>{let r=l.find(y=>y.date===x.date);if(!r){r={date:x.date};BODY_STEPS.forEach(st=>r[st.key]=null);l.push(r)}BODY_STEPS.forEach(st=>{const v=bval(x.vals[st.key],st);if(v!=null)r[st.key]=v})});
+  l.sort((a,b)=>a.date<b.date?-1:1);B.view=l;
+  if(B.ok||B.cached){const w=Object.fromEntries(l.filter(r=>r.weight_kg!=null).map(r=>[r.date,r.weight_kg]));if(JSON.stringify(w)!==JSON.stringify(S.weights)){S.weights=w;save('weights')}}}
+async function bodyFlush(){let q=bq();while(q.length){try{await B.api.save(q[0].date,q[0].vals)}catch(e){return false}q=bq();q.shift();lsSet(BQ,q)}return true}
+let bsyncing=null;
+function bodySync(){if(!B.api)return Promise.resolve();return bsyncing=bsyncing||(async()=>{try{
+    if(await bodyFlush()){const [l,p]=await Promise.all([B.api.list(),B.api.prefs().catch(()=>null)]);B.list=l;if(p){B.every=p.every;B.snooze=p.snooze}
+      /* Uma vez só: pesos que existiam apenas no Manga sobem para o registro compartilhado. */
+      if(col&&!S.kit.corpo){const have=new Set(l.filter(r=>r.weight_kg!=null).map(r=>r.date)),q=bq();Object.entries(S.weights).forEach(([k,w])=>{if(!have.has(k)&&w>0&&!q.some(x=>x.date===k))q.push({date:k,vals:{weight_kg:w}})});
+        lsSet(BQ,q);S.kit.corpo=1;save('kitchen');if(q.length&&await bodyFlush())B.list=await B.api.list()}
+      B.ok=true;B.at=Date.now();lsSet(BLS,B.list)}
+  }catch(e){}
+  try{B.photos=await B.ph.list()}catch(e){}
+  bodyApply();cacheLocal();bsyncing=null;if(!SH)render()})()}
+function initBody(uid){B.api=bodyApi(supabase,uid);B.ph=photoStore(uid);const c=lsGet(BLS,null);if(Array.isArray(c)){B.list=c;B.cached=true;bodyApply()}return bodySync()}
+function bodySave(date,vals){const q=bq();q.push({date,vals});lsSet(BQ,q);bodyApply();return bodySync().then(()=>!bq().length)}
+const bodyRefresh=()=>{if(B.api&&!SH&&Date.now()-B.at>30000)bodySync()};
+addEventListener('online',bodyRefresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bodyRefresh()});
+const bodySnooze=()=>[B.snooze,lsGet(BSN,null)].filter(Boolean).sort().pop()||null;
+/* Um registro por data: as medidas do dia e as fotos do dia. */
+function bodyRecs(){const m=new Map();B.view.forEach(r=>m.set(r.date,{date:r.date,m:r,ph:[]}));B.photos.forEach(p=>{if(!m.has(p.date))m.set(p.date,{date:p.date,m:null,ph:[]});m.get(p.date).ph.push(p)});return [...m.values()].sort((a,b)=>a.date<b.date?1:-1)}
+const recLine=r=>{const a=[];if(r.m){BODY_STEPS.forEach(st=>{if(r.m[st.key]!=null)a.push((st.key==='weight_kg'?'':st.label.toLowerCase()+' ')+nf(r.m[st.key],1)+(st.unit==='%'?'%':' '+st.unit))})}
+  const s=a.slice(0,3).join(' · ')+(a.length>3?' · +'+(a.length-3):'');return [s,r.ph.length?r.ph.length+(r.ph.length>1?' fotos':' foto'):''].filter(Boolean).join(' · ')};
+function fillPhotos(){document.querySelectorAll('img[data-ph]').forEach(async im=>{try{const d=await B.ph.get(+im.dataset.ph);if(d)im.src=d}catch(e){}})}
+const BSTEPS=[...BODY_STEPS.map(x=>({...x,kind:'m'})),...POSES.map(x=>({...x,kind:'p'})),{key:'sum',kind:'s',title:'Registro de hoje'}];
+function openCorpo(){SH={t:'corpo',i:0,a:{},shots:{},last:lastValues(B.view),err:'',busy:false};if(!figuresReady()){loadFigures().then(()=>{if(SH?.t==='corpo')drawCorpo()})}drawCorpo()}
+function drawCorpo(){const A=SH,st=BSTEPS[A.i],n=BSTEPS.length,low=(st.label||'').toLowerCase();
+  const top=`<div class="row" style="gap:10px"><button class="ico" data-a="bprev" ${A.i?'':'disabled'} aria-label="Tela anterior">‹</button><div class="flowbar" role="progressbar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${A.i+1}" aria-label="Tela ${A.i+1} de ${n}">${BSTEPS.map((_,j)=>`<i class="${j<=A.i?'on':''}"></i>`).join('')}</div><button class="ico" data-a="bclose" aria-label="Fechar o registro">${IC.x}</button></div>`;
+  let body='',foot='';
+  if(st.kind==='m'){const bf=A.last[st.key],has=bval(A.a[st.key],st)!=null;
+    body=(st.tape?`<div class="bguide">${bodyFigure('front','Onde medir: '+low,st)}</div>`:'')+`<p class="mut">${st.how}</p>
+    <form class="mentry" data-f="bnext"><button type="button" data-a="bnud" data-d="-1" aria-label="Menos ${btxt(st.step)} ${st.unit}">−</button><label><input id="b-in" type="text" inputmode="decimal" autocomplete="off" value="${esc(A.a[st.key]||'')}" placeholder="${bf?btxt(bf.v):'—'}" aria-label="${st.label} em ${st.unit}"><span>${st.unit}</span></label><button type="button" data-a="bnud" data-d="1" aria-label="Mais ${btxt(st.step)} ${st.unit}">+</button></form>
+    <p class="sm mut ctr">${bf?`Da última vez: ${nf(bf.v,1)} ${st.unit}. ${has?'':'<button class="link" data-a="bsame" id="b-same">Continua igual</button>'}`:'Primeira vez desta medida.'}</p>`;
+    foot=`<button class="btn" data-a="bnext" id="b-next">${has?'Próxima':'Pular'}</button>`}
+  else if(st.kind==='p'){const sh=A.shots[st.key];
+    body=`<div class="bguide pose">${sh?`<img src="${sh.url}" alt="Sua foto de ${low}">`:bodyFigure(st.key,'Pose: '+low)}</div>`+(sh?'<p class="sm mut ctr">Foto escolhida. <button class="link" data-a="bdrop">Remover</button></p>':`<ul class="ptips">${[...st.tips,SETUP].map(x=>`<li>${x}</li>`).join('')}</ul>`);
+    foot=sh?'<button class="btn" data-a="bnext">Próxima</button>':`<label class="btn">Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-bp="${st.key}" aria-label="Tirar a foto de ${low}"></label><div class="row"><label class="btn ghost grow">Da galeria<input type="file" accept="image/*" hidden data-bp="${st.key}" aria-label="Escolher da galeria a foto de ${low}"></label><button class="btn ghost grow" data-a="bnext">Pular</button></div>`}
+  else{const fl=BODY_STEPS.filter(x=>bval(A.a[x.key],x)!=null);
+    const dl=x=>{const bf=A.last[x.key];if(!bf)return '';const d=r1(bval(A.a[x.key],x)-bf.v);return d===0?' · igual':` · ${d>0?'+':'−'}${nf(Math.abs(d),1)}`};
+    body=(fl.length?`<div class="tiles">${fl.map(x=>`<div><b>${nf(bval(A.a[x.key],x),1)}<small> ${x.unit}</small></b><span>${x.label}${dl(x)}</span></div>`).join('')}</div>`:'<p class="mut">Nenhuma medida informada.</p>')+
+    `<div class="prow">${POSES.map(p=>{const sh=A.shots[p.key];return `<button class="pslot ${sh?'has':''}" data-a="bgo" data-i="${BSTEPS.findIndex(x=>x.key===p.key)}" aria-label="${p.label}: ${sh?'foto escolhida':'sem foto'}. Tocar para voltar a esta pose.">${sh?`<img src="${sh.url}" alt="">`:bodyFigure(p.key,'')}<span>${p.label}${sh?'':' · sem foto'}</span></button>`}).join('')}</div>
+    <p class="sm mut">As medidas acompanham a sua conta e aparecem também no Aranda. As fotos ficam guardadas só neste aparelho.</p>`;
+    foot=`<button class="btn" data-a="bsave" ${A.busy?'disabled':''}>${A.busy?'Guardando…':'Salvar registro'}</button>`}
+  openSheet(`${top}<div class="sh-b"><div><p class="xs mut eyebrow">Corpo · ${st.kind==='s'?'resumo':`${A.i+1} de ${n-1} · opcional`}</p><h2 class="j" style="font-size:24px;font-weight:600">${st.title}</h2></div>${body}${A.err?`<p class="sm" style="color:var(--pro)" role="alert">${esc(A.err)}</p>`:''}</div><div class="bfoot">${foot}</div>`,true)}
+const corpoTouched=()=>Object.values(SH.a).some(v=>v!=='')||Object.keys(SH.shots).length>0;
+function corpoEnd(){Object.values(SH.shots).forEach(x=>URL.revokeObjectURL(x.url));closeSheet()}
+function openBRec(k){const r=bodyRecs().find(x=>x.date===k);if(!r)return;SH={t:'brec',k};const prev=lastValues(B.view,k);
+  const tiles=r.m?BODY_STEPS.filter(x=>r.m[x.key]!=null).map(x=>{const bf=prev[x.key],d=bf?r1(r.m[x.key]-bf.v):null;return `<div><b>${nf(r.m[x.key],1)}<small> ${x.unit}</small></b><span>${x.label}${d==null?'':d===0?' · igual':` · ${d>0?'+':'−'}${nf(Math.abs(d),1)}`}</span></div>`}).join(''):'';
+  const old=p=>B.photos.find(x=>x.date<k&&x.pose===p);
+  const ph=r.ph.length?POSES.map(p=>{const now=r.ph.find(x=>x.pose===p.key),bf=old(p.key);if(!now)return '';return `<div><h3 class="sm" style="font-weight:600;margin-bottom:6px">${p.label}</h3><div class="cmp">${bf?`<figure><img data-ph="${bf.id}" alt="${p.label}, registro anterior"><figcaption>${shortDate(bf.date)}</figcaption></figure>`:''}<figure><img data-ph="${now.id}" alt="${p.label}, este registro"><figcaption>${shortDate(k)}</figcaption></figure></div></div>`}).join('')+r.ph.filter(x=>!x.pose).map(x=>`<div class="cmp"><figure><img data-ph="${x.id}" alt="Foto do registro"></figure></div>`).join(''):'';
+  openSheet(`${shHead(longDate(k))}<div class="sh-b">${tiles?`<div class="tiles">${tiles}</div><p class="xs mut">A variação compara com a medida anterior de cada item.</p>`:''}${ph}
+  <button class="btn sm ghost" data-a="bdel" data-k="${k}" style="align-self:flex-start">Excluir este registro</button></div>`,true);fillPhotos()}
+const shortDate=k=>pkey(k).toLocaleDateString('pt-BR',{day:'numeric',month:'short',year:'numeric'});
+function corpoCard(last,ago,m){const recs=bodyRecs(),lv=lastValues(B.view),ex=BODY_STEPS.filter(x=>x.key!=='weight_kg'&&lv[x.key]);
+  return `<section class="card"><div class="row between"><h2>Corpo</h2>${last?`<span class="num">${nf(m[last],1)} kg${ago&&ago!==last?` <span class="mut sm">(${m[last]-m[ago]>0?'+':''}${nf(m[last]-m[ago],1)} em ${dayDiff(ago,last)} dias)</span>`:''}</span>`:''}</div>${weightChart()}
+  ${ex.length?`<p class="sm mut">${ex.map(x=>`${x.label} <b class="num" style="color:var(--ink)">${nf(lv[x.key].v,1)}</b>${x.unit==='%'?'%':' '+x.unit}`).join(' · ')}</p>`:''}
+  <button class="btn" data-a="corpo">Novo registro de medidas e fotos</button>
+  <form class="row" data-f="weight"><input class="inp grow" id="w-new" inputmode="decimal" placeholder="Peso de hoje (kg)" aria-label="Peso de hoje em kg" value="${S.weights[today()]?btxt(S.weights[today()]):''}"><button class="btn ghost" type="submit">Registrar</button></form>
+  ${recs.length?fold('regs',`Registros anteriores (${recs.length})`,()=>`<div>${recs.slice(0,30).map(r=>`<button class="it" data-a="brec" data-k="${r.date}"><span class="nm">${shortDate(r.date)}<small>${recLine(r)}</small></span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>`):''}
+  <p class="xs mut">São os mesmos registros do Aranda: o que entra em um app aparece no outro.${bq().length?' Há registros aguardando conexão para subir.':''}</p></section>`}
+
 /* ---------- dia de exemplo (primeira visita; nada é salvo) ---------- */
 function buildExample(){
   const C=Object.fromEntries(catalog().map(i=>[i.n,i]));
@@ -191,9 +263,11 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,is
   const cups=Math.round(g.water/250);
   const sg=segs(d.entries),have=new Set(sg.filter(x=>x[1]>=20).map(x=>x[0])),six=GR.slice(0,6),miss=six.filter(x=>!have.has(x[0])).map(x=>x[1]),n=six.length-miss.length;
   const msg=!d.entries.length?(d.plan.length?'Seu dia está planejado. Toque em “Comi” conforme for comendo.':'Prato vazio. Toque no + para começar.'):miss.length===0?'Prato completo: todas as cores do dia.':`Falta colorir com ${miss.slice(0,2).join(' e ')}.`;
+  const bd=isT&&B.ok?bodyDue(B.view,B.photos,B.every,bodySnooze(),today()):null;
   const sc=isT?schedule():null,ck=sc?sc.cook.filter(c=>c.k<=k).length:0,nb=sc?sc.buy.filter(b=>b.w<=k).length:0;
   return `<div class="row between"><div class="brand">${LOGO}Manga</div><button class="ico" data-a="scan" aria-label="Ler código de barras">${IC.code}</button></div>
   ${S.example?`<div class="note"><span>Estes são dados de exemplo. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="voce" data-o="metas">Calcular as minhas</button></div>`:''}
+  ${bd&&bd.late?`<div class="note"><span><b>Hora de um novo registro de medidas e fotos.</b> ${bd.days==null?'Você ainda não fez nenhum registro.':`O último foi há ${bd.days} dias.`}</span><span class="row wrap"><button class="btn sm" data-a="corpo">Registrar agora</button><button class="btn sm ghost" data-a="bsnz">Lembrar em 3 dias</button></span></div>`:''}
   <div class="datebar"><button class="ico" data-a="date" data-k="${addDays(k,-1)}" aria-label="Dia anterior">‹</button><b>${isT?'Hoje, '+pkey(k).toLocaleDateString('pt-BR',{day:'numeric',month:'long'}):longDate(k)}</b><button class="ico" data-a="date" data-k="${addDays(k,1)}" aria-label="Próximo dia">›</button></div>
   <section class="card hero3"><div class="row" style="gap:16px">${plate(148,sg,'--hero-ink')}<div class="grow"><div class="xs" style="font-weight:600;letter-spacing:.04em;text-transform:uppercase">${isT?'Prato de hoje':'Prato do dia'}</div><div class="num" style="font:700 30px/1.05 var(--disp)">${n} de 6 cores</div><div class="dots" role="img" aria-label="${n} de 6 grupos de alimentos no prato">${six.map(x=>`<i class="${have.has(x[0])?'on':''}" style="--c:var(${x[2]})"></i>`).join('')}</div><p class="sm" style="margin-top:8px">${msg}</p></div></div>
     <button class="row between sm herok" data-a="tg" data-k="num" aria-expanded="${!!OPEN.num}"><span><b class="num">${nf(t.kcal)}</b> de ${nf(g.kcal)} kcal · ${rem>=0?`restam <b class="num">${nf(rem)}</b>`:`<b class="num">${nf(-rem)}</b> acima`}</span><span>${OPEN.num?'ocultar':'ver números'}</span></button></section>
@@ -366,8 +440,7 @@ function vVoce(){const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal
   <section class="card"><div class="prev p3"><div><b>${r.n}<span class="mut sm"> de ${N}</span></b><span>dias registrados</span></div><div><b>${r.nk?nf(r.kcal):'–'}</b><span>kcal por dia</span></div><div><b>${r.n?nf(r.col,1):'–'}<span class="mut sm"> de 6</span></b><span>cores por dia</span></div></div>
   <p class="sm">${verd}</p>${dayBars(r.ks)}</section>
   <section class="card"><h2>Cores do prato</h2>${r.n?six.map(x=>{const c=r.grp[x[0]]||0;return `<div class="grow2"><span class="sm">${x[1]}</span><div class="bar"><i style="width:${c/r.n*100}%;background:var(${x[2]})"></i></div><span class="num sm mut">${c} de ${r.n}</span></div>`}).join('')+`<p class="sm mut">Em quantos dos dias registrados cada grupo apareceu.${low&&(r.grp[low[0]]||0)<r.n?` O que menos apareceu: ${low[1]}.`:''}</p>`:`<p class="mut sm">Registre refeições para ver quais grupos de alimentos aparecem no seu prato.</p>`}</section>
-  <section class="card"><div class="row between"><h2>Peso</h2>${last?`<span class="num">${nf(m[last],1)} kg${ago&&ago!==last?` <span class="mut sm">(${m[last]-m[ago]>0?'+':''}${nf(m[last]-m[ago],1)} em ${dayDiff(ago,last)} dias)</span>`:''}</span>`:''}</div>${weightChart()}
-  <form class="row" data-f="weight"><input class="inp grow" id="w-new" inputmode="decimal" placeholder="Peso de hoje, em kg" aria-label="Peso de hoje em kg" value="${S.weights[today()]||''}"><button class="btn" type="submit">Registrar</button></form></section>
+  ${corpoCard(last,ago,m)}
   <section class="card">${fold('metas',`Metas: ${nf(g.kcal)} kcal por dia`,()=>{const est=tdeeEst();return `<form data-f="goals" style="display:flex;flex-direction:column;gap:10px">
    <div class="grid2"><label class="f">Sexo<select class="inp" id="g-sex">${o('f','Feminino',p.sex)}${o('m','Masculino',p.sex)}</select></label><label class="f">Idade<input class="inp" id="g-age" inputmode="numeric" value="${p.age}"></label>
    <label class="f">Altura (cm)<input class="inp" id="g-h" inputmode="numeric" value="${p.h}"></label><label class="f">Peso (kg)<input class="inp" id="g-w" inputmode="decimal" value="${p.w}"></label></div>
@@ -483,6 +556,19 @@ function eat(sid,keep){leaveExample();const s=(S.kit.stock||[]).find(x=>x.id===s
   d.entries.push({id:uid(),meal,name:s.name,por:'1 porção',rid:s.rid,pn:1,...s.per});const i=d.plan.findIndex(p=>p.rid===s.rid);if(i>=0)d.plan.splice(i,1);
   s.left--;S.kit.stock=S.kit.stock.filter(x=>x.left>0);save('kitchen','d-'+k);toast(`${s.name}: registrado em ${mealName(meal)}`);if(SH?.t==='add'){SH.n++;drawAdd()}else render()}
 const ACT={
+ corpo:()=>openCorpo(),bprev:()=>{SH.i=Math.max(0,SH.i-1);SH.err='';drawCorpo()},bnext:()=>{SH.i=Math.min(BSTEPS.length-1,SH.i+1);drawCorpo()},bgo:d=>{SH.i=+d.i;drawCorpo()},
+ bnud:d=>{const st=BSTEPS[SH.i],cur=bval(SH.a[st.key],st),from=cur??SH.last[st.key]?.v;if(from==null)return;const v=cur==null?from:Math.min(st.max,Math.max(0,from+ +d.d*st.step));SH.a[st.key]=btxt(+v.toFixed(1));drawCorpo()},
+ bsame:()=>{const st=BSTEPS[SH.i];SH.a[st.key]=btxt(SH.last[st.key].v);drawCorpo()},bdrop:()=>{const k=BSTEPS[SH.i].key;URL.revokeObjectURL(SH.shots[k].url);delete SH.shots[k];drawCorpo()},
+ bclose:()=>{if(SH.t!=='corpo')return closeSheet();if(!corpoTouched()||SH.sure)return corpoEnd();SH.sure=true;const A=SH;setTimeout(()=>{A.sure=false},4000);toast('Toque de novo para sair sem salvar este registro.')},
+ bsave:async()=>{const A=SH,vals={};BODY_STEPS.forEach(st=>{const v=bval(A.a[st.key],st);if(v!=null)vals[st.key]=v});const shots=POSES.filter(p=>A.shots[p.key]);
+   if(!Object.keys(vals).length&&!shots.length){A.err='Informe ao menos uma medida ou uma foto.';return drawCorpo()}
+   A.busy=true;A.err='';drawCorpo();const date=today();
+   try{for(const p of shots)await B.ph.add(A.shots[p.key].file,date,p.key)}catch(e){A.busy=false;A.err='Não foi possível guardar a foto neste aparelho.';if(SH===A)drawCorpo();return}
+   const sent=Object.keys(vals).length?await bodySave(date,vals):(await bodySync(),true);if(SH===A)corpoEnd();toast(sent?'Registro salvo':'Sem conexão: o registro sobe para a conta quando a internet voltar.')},
+ brec:d=>openBRec(d.k),bsnz:()=>{lsSet(BSN,addDays(today(),2));render()},
+ bdel:async d=>{if(!d.sure){const b=$('[data-a="bdel"]');b.dataset.sure='1';b.textContent='Toque de novo para excluir';return}const r=bodyRecs().find(x=>x.date===d.k);if(!r)return closeSheet();
+   try{if(r.m){lsSet(BQ,bq().filter(x=>x.date!==d.k));if(B.list.some(x=>x.date===d.k))await B.api.remove(d.k);B.list=B.list.filter(x=>x.date!==d.k);lsSet(BLS,B.list)}if(r.ph.length)await B.ph.remove(r.ph.map(x=>x.id))}catch(e){return toast('Não deu para excluir agora. Verifique a internet e tente de novo.')}
+   closeSheet();toast('Registro excluído');bodySync()},
  go:d=>{if(d.o)OPEN[d.o]=true;go(d.v)},close:()=>closeSheet(),
  tg:d=>{OPEN[d.k]=!OPEN[d.k];render()},
  meals:()=>openMeals(),
@@ -507,7 +593,7 @@ const ACT={
  add:d=>openAdd(d.meal),plan:d=>openAdd(d.meal||'cafe','plan',d.k),
  smeal:d=>{SH.meal=d.meal;drawAdd()},stab:d=>{SH.tab=d.tab;SH.pick=null;SH.ai={};drawAdd()},
  scan:()=>{openAdd();SH.tab='codigo';drawAdd()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
- newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async()=>{await supabase.auth.signOut();try{localStorage.removeItem(LS)}catch(e){}location.reload()},
+ newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async()=>{await supabase.auth.signOut();try{[LS,BLS,BQ,BSN].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()},
  pick:d=>{SH.pick=catalog().find(i=>i.n===d.n);SH.unit=null;drawAddBody()},unpick:()=>{SH.pick=null;drawAddBody()},
  unit:d=>{SH.unit=+d.i;SH.qty=U(SH.pick)[SH.unit][1]===1?100:1;drawAddBody()},
  qty:d=>{const g=U(SH.pick)[SH.unit][1]===1,st=g?10:.5;SH.qty=Math.max(st,r1(SH.qty+st*d.d));$('#qty').value=nf(SH.qty,2);pv()},
@@ -545,21 +631,23 @@ const ACT={
    const ids=['profile','weights','kitchen','shop',...Object.keys(S.days).map(k=>'d-'+k)];S.profile=null;S.days={};S.weights={};S.kit={recipes:[],stock:[],products:[]};S.shop={items:[]};S.example=false;try{localStorage.removeItem(LS)}catch(e){}
    if(col){ids.forEach(i=>dirty.add(i));flush()}toast('Dados apagados');go('hoje')}
 };
-document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return closeSheet();const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset)});
+document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return ACT.bclose();const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset)});
 document.addEventListener('input',ev=>{const t=ev.target;
+  if(t.id==='b-in'){const st=BSTEPS[SH.i];if(!/^\d{0,3}([.,]\d{0,2})?$/.test(t.value)){t.value=SH.a[st.key]||'';return}SH.a[st.key]=t.value;const has=bval(t.value,st)!=null;$('#b-next').textContent=has?'Próxima':'Pular';const sm=$('#b-same');if(sm)sm.hidden=has;return}
   if(t.id==='q'){SH.q=t.value;drawRes()}else if(t.id==='qty'){SH.qty=num(t.value);pv()}else if(t.id==='ed-g')edPv()
   else if(t.id==='rc-q'){SH.q=t.value;drawRecRes()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
-document.addEventListener('change',async ev=>{const t=ev.target;if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
+document.addEventListener('change',async ev=>{const t=ev.target;if(t.dataset.bp&&SH?.t==='corpo'){const f=t.files[0];t.value='';if(!f)return;const k=t.dataset.bp;if(SH.shots[k])URL.revokeObjectURL(SH.shots[k].url);SH.shots[k]={file:f,url:URL.createObjectURL(f)};return drawCorpo()}if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
 document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.dataset.f;
   if(f==='ean')return gotEAN($('#ean-in').value);
+  if(f==='bnext')return ACT.bnext();
   if(f==='login')return doLogin();
   if(f==='quick'){const n=$('#qk-n').value.trim(),k=num($('#qk-k').value);if(!n&&!k)return toast('Informe um nome ou as calorias.');commit({name:n||'Registro rápido',por:'registro rápido',g:0,kcal:k,p:num($('#qk-p').value),c:num($('#qk-c').value),f:num($('#qk-f').value),fib:0,na:0});toast('Adicionado');drawAdd()}
   else if(f==='prod'){const p={id:'p-'+uid(),name:$('#pd-n').value.trim().slice(0,80)||'Produto',k:num($('#pd-k').value),p:num($('#pd-p').value),c:num($('#pd-c').value),f:num($('#pd-f').value),fb:num($('#pd-fb').value),na:num($('#pd-na').value),pg:num($('#pd-pg').value)||100,pk:num($('#pd-pk').value)||0,ean:$('#pd-ean').value.replace(/\D/g,'')};
     S.kit.products=(S.kit.products||[]).filter(x=>x.name!==p.name&&!(p.ean&&x.ean===p.ean)).concat(p);save('kitchen');SH.ai={};SH.tab='buscar';SH.pick=prodItem(p);SH.unit=null;toast('Produto salvo');drawAdd()}
   else if(f==='shopadd'){const v=$('#shop-new').value.trim();if(!v)return;leaveExample();const m=FOODS.find(x=>norm(buyName(x.n)).includes(norm(v))||norm(v).includes(norm(buyName(x.n))));(S.shop.items=S.shop.items||[]).push({id:uid(),name:v.slice(0,80),qty:'',cat:m?m.cat:'o',done:false,src:'manual'});save('shop');render();$('#shop-new').focus()}
-  else if(f==='weight'){const w=num($('#w-new').value);if(w<25||w>350)return toast('Informe o peso em kg.');leaveExample();S.weights[today()]=r1(w);save('weights');toast('Peso registrado');render()}
+  else if(f==='weight'){const w=num($('#w-new').value);if(w<25||w>350)return toast('Informe o peso em kg.');leaveExample();S.weights[today()]=r1(w);save('weights');render();bodySave(today(),{weight_kg:r1(w)}).then(ok=>toast(ok?'Peso registrado':'Peso guardado neste aparelho; sobe para a conta quando a internet voltar.'))}
   else if(f==='goals'){const p=readGoals();if(!(p.age>10&&p.h>100&&p.w>30))return toast('Preencha idade, altura e peso.');leaveExample();p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas salvas');go('hoje')}});
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&SH)closeSheet()});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&SH)ACT.bclose()});
 addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==S.view){S.view=v;render()}});
 
 /* ---------- início ---------- */
@@ -570,6 +658,6 @@ async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p')
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
 function start(uid){if(started)return;started=true;$('#nav').hidden=false;loadLocal();
-  S.view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'hoje';render();initRemote(uid).catch(()=>{})}
+  S.view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'hoje';render();initRemote(uid).catch(()=>{}).then(()=>initBody(uid))}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
 else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT'||ev==='INITIAL_SESSION')showLogin()})}
