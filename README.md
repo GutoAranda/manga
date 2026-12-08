@@ -13,6 +13,8 @@ com o **Supabase** (mesmo projeto e mesma conta do Aranda), na tabela `manga_doc
 - **Registro**: busca na TACO, receitas, porções prontas com um toque, registro rápido.
 - **Código de barras**: leitura pela câmera; produto novo é buscado no Open Food Facts, conferido por você e
   guardado com o código. Da segunda vez em diante, o código leva direto à quantidade.
+- **Descrever e Foto do prato**: o Claude identifica os alimentos e estima a quantidade em gramas; as calorias e os
+  nutrientes são calculados pela TACO. O que não existe na TACO entra com valores estimados, marcado como tal.
 - **Cozinha**: receitas com rendimento, porções prontas e prazo sugerido (4 dias na geladeira, 3 meses no freezer).
 - **Você**: metas (Mifflin-St Jeor), peso com linha de tendência, gasto estimado.
 
@@ -24,13 +26,18 @@ com o **Supabase** (mesmo projeto e mesma conta do Aranda), na tabela `manga_doc
 - **Medidas caseiras**: IBGE, POF 2008-2009, Tabela de Medidas Referidas para os Alimentos Consumidos no Brasil.
 - **Produtos de embalagem**: Open Food Facts (base aberta, preenchida por voluntários) ou o rótulo, digitado por você.
 
-Nada de valores estimados: o que não está nessas fontes entra pelo rótulo.
+Estimativa só existe em Descrever e Foto do prato, e sempre marcada: a quantidade ("quantidade estimada") ou, para o que
+está fora da TACO, os valores ("valores estimados").
 
 ## Configuração (uma vez)
 
 1. **Supabase**: no SQL Editor do projeto do Aranda, rode `supabase/2026-12-08-manga.sql`.
 2. **GitHub Pages**: em Settings > Pages, escolha **GitHub Actions** como fonte. A cada push em `main`, o workflow
    roda os testes, gera o site e publica.
+
+3. **Descrever e Foto do prato** (opcional): no Supabase, em Edge Functions > Secrets, crie `ANTHROPIC_API_KEY` com uma
+   chave da API da Anthropic. Crie uma Edge Function chamada `estimar`, cole o conteúdo de
+   `supabase/functions/estimar/index.ts` e mantenha a verificação de JWT ligada. Cada uso é cobrado na sua conta da API.
 
 `web/.env` traz a URL e a chave **pública** do Supabase (as mesmas do Aranda). Nunca coloque a chave secreta no código.
 
@@ -47,6 +54,6 @@ npm test
 - `web/src/app.js`: telas, plano, cozinha, compras e sincronização.
 - `web/src/taco.js`: tabela TACO e medidas caseiras.
 - `web/src/barcode.js`: câmera e consulta ao Open Food Facts.
-- `supabase/`: SQL da tabela e das regras de segurança.
+- `supabase/`: SQL da tabela e das regras de segurança; `functions/estimar/` é a função que chama o Claude.
 
 O app é um diário pessoal: não substitui a orientação de nutricionista ou médico.

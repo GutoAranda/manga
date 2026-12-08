@@ -152,7 +152,7 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal;
   const meals=MEALS.map(([id,name])=>{const es=d.entries.filter(e=>e.meal===id),ps=d.plan.filter(e=>e.meal===id);const sum=es.reduce((a,e)=>a+e.kcal,0);
     const y=peek(addDays(k,-1)).entries.filter(e=>e.meal===id);
     return `<section class="card meal"><header><i class="tile" style="--c:var(${MCOL[id]})"></i><h3>${name}</h3>${sum?`<span class="num mut">${nf(sum)} kcal</span>`:''}<button class="plus" data-a="add" data-meal="${id}" aria-label="Adicionar em ${name}">+</button></header>
-    ${es.map(e=>`<button class="it" data-a="edit" data-id="${e.id}"><span class="nm">${esc(e.name)}<small>${esc(e.por)}${e.g&&!/ g$/.test(e.por)?` · ${e.g} g`:''}${e.est?' · estimativa':''}</small></span><span class="kc">${nf(e.kcal)}</span></button>`).join('')}
+    ${es.map(e=>`<button class="it" data-a="edit" data-id="${e.id}"><span class="nm">${esc(e.name)}<small>${esc(e.por)}${e.g&&!/ g$/.test(e.por)?` · ${e.g} g`:''}${e.est?' · valores estimados':e.estq?' · quantidade estimada':''}</small></span><span class="kc">${nf(e.kcal)}</span></button>`).join('')}
     ${ps.map(e=>`<div class="it pl"><span class="nm">${esc(e.name)}<small>planejado · ${esc(e.por)} · ${nf(e.kcal)} kcal</small></span><button class="btn sm ghost" data-a="ate" data-id="${e.id}">Comi</button></div>`).join('')}
     ${!es.length&&!ps.length?`<p class="emp">Nada aqui.${y.length?` <button class="link" data-a="rep" data-meal="${id}">Repetir de ontem</button>`:''}</p>`:''}</section>`}).join('');
   const cups=Math.round(g.water/250);
@@ -289,7 +289,7 @@ function vVoce(){const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal
    <label class="f">Objetivo<select class="inp" id="g-goal">${o(-500,'Perder cerca de 0,5 kg por semana',p.goal)}${o(-250,'Perder cerca de 0,25 kg por semana',p.goal)}${o(0,'Manter o peso',p.goal)}${o(250,'Ganhar cerca de 0,25 kg por semana',p.goal)}</select></label>
    <div id="g-out"></div><button class="btn" type="submit">Salvar metas</button></form>
    <p class="xs mut">Estimativas pela fórmula de Mifflin-St Jeor. Não substituem a orientação de nutricionista ou médico, principalmente com alguma condição de saúde.</p></section>
-  <section class="card"><h2>Seus dados</h2><p class="sm mut">${S.sync==='conta'?'Salvos na sua conta, em área privada: só você lê, em qualquer aparelho.':'Guardados neste aparelho; sobem para a conta quando houver conexão.'} O código de barras lido é consultado no Open Food Facts; nada mais sai do app.</p><div class="row wrap"><button class="btn sm ghost" data-a="logout">Sair da conta</button><button class="btn sm ghost" data-a="wipe">Apagar todos os meus dados</button></div></section>`}
+  <section class="card"><h2>Seus dados</h2><p class="sm mut">${S.sync==='conta'?'Salvos na sua conta, em área privada: só você lê, em qualquer aparelho.':'Guardados neste aparelho; sobem para a conta quando houver conexão.'} O código de barras lido é consultado no Open Food Facts. Descrições e fotos de refeição vão para o Claude só para identificar os alimentos.</p><div class="row wrap"><button class="btn sm ghost" data-a="logout">Sair da conta</button><button class="btn sm ghost" data-a="wipe">Apagar todos os meus dados</button></div></section>`}
 function readGoals(){return {sex:$('#g-sex').value,age:num($('#g-age').value),h:num($('#g-h').value),w:num($('#g-w').value),act:num($('#g-act').value),goal:num($('#g-goal').value),tdee:S.profile?.tdee||null}}
 function goalsOut(){const el=$('#g-out');if(!el)return;const p=readGoals();if(!(p.age>10&&p.h>100&&p.w>30)){el.innerHTML='<p class="sm mut">Preencha idade, altura e peso.</p>';return}const c=calc(p);
   el.innerHTML=`<div class="prev"><div><b>${nf(c.kcal)}</b><span>kcal</span></div><div><b>${c.p}</b><span>proteína g</span></div><div><b>${c.c}</b><span>carbo g</span></div><div><b>${c.f}</b><span>gordura g</span></div></div><p class="xs mut" style="margin-top:8px">Gasto de base: ${nf(c.base)} kcal${p.tdee?' (estimado pelos seus registros)':''} · fibra ${c.fib} g · água ${nf(c.water/1000,1)} L${c.floored?' · a meta foi mantida no mínimo seguro':''}</p>`}
@@ -311,7 +311,7 @@ const shHead=t=>`<div class="row between"><h2 class="j" style="font-size:22px;fo
 /* registrar / planejar */
 function openAdd(meal,mode,k){leaveExample();SH={t:'add',mode:mode||'log',date:k||(mode==='plan'?today():S.date),meal:meal||mealNow(),tab:'buscar',pick:null,ai:{},n:0};drawAdd()}
 function drawAdd(){const A=SH,plan=A.mode==='plan';
-  const tabs=[['buscar','Buscar'],...(plan?[]:[['codigo','Código de barras'],['rapido','Rápido']])];
+  const tabs=[['buscar','Buscar'],...(plan?[]:[['codigo','Código de barras'],['texto','Descrever'],['foto','Foto do prato'],['rapido','Rápido']])];
   openSheet(`${shHead(plan?`Planejar · ${relDate(A.date)}`:`Registrar${A.date!==today()?' · '+relDate(A.date):''}`)}
   <div class="chips" role="tablist" aria-label="Refeição">${MEALS.map(([id,,s])=>`<button class="chip ${A.meal===id?'on':''}" data-a="smeal" data-meal="${id}">${s}</button>`).join('')}</div>
   ${tabs.length>1?`<div class="chips" role="tablist" aria-label="Como registrar">${tabs.map(([id,l])=>`<button class="chip ${A.tab===id?'on':''}" data-a="stab" data-tab="${id}">${l}</button>`).join('')}</div>`:''}
@@ -326,9 +326,14 @@ function drawAddBody(){const A=SH,b=$('#sh-b');
   if(A.tab==='buscar'){b.innerHTML=`<input class="inp" id="q" type="search" placeholder="Buscar alimento, receita ou produto" autocomplete="off" aria-label="Buscar" value="${esc(A.q||'')}"><div class="res" id="res"></div>`;drawRes();if(matchMedia('(pointer:fine)').matches)$('#q').focus();return}
   if(A.tab==='rapido'){b.innerHTML=`<p class="mut sm">Para quando não dá para detalhar: um nome e as calorias bastam.</p><form data-f="quick" style="display:flex;flex-direction:column;gap:10px"><label class="f">O que foi<input class="inp" id="qk-n" placeholder="Ex.: almoço no restaurante"></label><div class="grid4"><label class="f">kcal<input class="inp" id="qk-k" inputmode="numeric"></label><label class="f">Prot. g<input class="inp" id="qk-p" inputmode="decimal"></label><label class="f">Carbo g<input class="inp" id="qk-c" inputmode="decimal"></label><label class="f">Gord. g<input class="inp" id="qk-f" inputmode="decimal"></label></div><button class="btn" type="submit">Adicionar em ${mealName(A.meal)}</button></form>`;return}
   const ai=A.ai;
-  if(ai.busy){b.innerHTML=`<p class="mut">Buscando o produto…</p>`;return}
+  if(ai.busy){b.innerHTML=`<p class="mut">${A.tab==='codigo'?'Buscando o produto…':'Identificando os alimentos…'}</p>`;return}
   if(ai.prod){const p=ai.prod;b.innerHTML=`<p class="sm mut">${p.src==='off'?'Dados do Open Food Facts, base aberta preenchida por voluntários. Confira com o rótulo antes de salvar: da próxima vez o código registra direto.':p.ean?`Não achei o código ${esc(p.ean)} no Open Food Facts. Preencha com os valores do rótulo: da próxima vez o código registra direto.`:'Preencha com os valores do rótulo.'} Valores por 100 g ou 100 ml.</p><form data-f="prod" style="display:flex;flex-direction:column;gap:10px"><label class="f">Produto<input class="inp" id="pd-n" value="${esc(p.name)}"></label><div class="grid4"><label class="f">kcal<input class="inp" id="pd-k" inputmode="decimal" value="${nf(p.k,1)}"></label><label class="f">Prot.<input class="inp" id="pd-p" inputmode="decimal" value="${nf(p.p,1)}"></label><label class="f">Carbo<input class="inp" id="pd-c" inputmode="decimal" value="${nf(p.c,1)}"></label><label class="f">Gord.<input class="inp" id="pd-f" inputmode="decimal" value="${nf(p.f,1)}"></label></div><div class="grid2"><label class="f">Fibra g<input class="inp" id="pd-fb" inputmode="decimal" value="${nf(p.fb,1)}"></label><label class="f">Sódio mg<input class="inp" id="pd-na" inputmode="numeric" value="${nf(p.na)}"></label></div><div class="grid2"><label class="f">Embalagem (g ou ml)<input class="inp" id="pd-pk" inputmode="decimal" value="${p.pk?nf(p.pk):''}"></label><label class="f">Porção (g ou ml)<input class="inp" id="pd-pg" inputmode="decimal" value="${nf(p.pg)}"></label></div><label class="f">Código de barras<input class="inp" id="pd-ean" inputmode="numeric" value="${esc(p.ean||'')}" placeholder="opcional"></label><button class="btn" type="submit">Salvar produto e escolher a porção</button><button class="btn ghost" type="button" data-a="aireset">Voltar</button></form>`;return}
   const err=ai.err?`<p class="sm" style="color:var(--pro)">${esc(ai.err)}</p>`:'';
+  if(ai.items){const tot=ai.items.reduce((a,e)=>a+e.kcal,0);b.innerHTML=ai.items.length?`<p class="sm mut">O Claude identificou os alimentos e estimou as quantidades; as calorias e os nutrientes são calculados pela TACO. Tire o que não confere; a quantidade pode ser ajustada depois, tocando no item.</p><div class="res">${ai.items.map((e,i)=>`<div class="it"><span class="nm">${esc(e.name)}<small>${esc(e.por)}${e.g?` · ${e.g} g`:''} · ${e.taco?'TACO nº '+e.taco:'valores estimados, fora da TACO'}</small></span><span class="kc">${nf(e.kcal)}</span><button class="ico" style="background:var(--sf2)" data-a="aidel" data-i="${i}" aria-label="Tirar ${esc(e.name)}">${IC.x}</button></div>`).join('')}</div><button class="btn" data-a="aiadd">Adicionar ${ai.items.length} ${ai.items.length>1?'itens':'item'} · ${nf(tot)} kcal</button><button class="btn ghost" data-a="aireset">Tentar de novo</button>`:`<p>Não identifiquei comida. Tente outra descrição ou outra foto.</p><button class="btn ghost" data-a="aireset">Tentar de novo</button>`;return}
+  if(A.tab==='texto'){b.innerHTML=`<p class="mut sm">Escreva como contaria para alguém. O Claude separa os alimentos e estima as quantidades; os valores saem da TACO.</p><textarea class="inp" id="ai-t" placeholder="Ex.: 2 ovos mexidos, 1 pão francês com manteiga e um café com leite" aria-label="Descrição da refeição">${esc(ai.text||'')}</textarea>${err}<button class="btn" data-a="aitext">Identificar</button>`;return}
+  if(A.tab==='foto'){b.innerHTML=`<p class="mut sm">Fotografe o prato de cima, com boa luz. Se quiser, diga o que não dá para ver (óleo, molho, tamanho).</p>
+  <label class="drop">${ai.url?`<img src="${ai.url}" alt="Foto escolhida">`:''}<span class="btn ghost sm">${ai.url?'Trocar foto':'Tirar ou escolher foto'}</span><input type="file" id="ai-file" accept="image/*" capture="environment" hidden></label>
+  <input class="inp" id="ai-note" placeholder="Observação (opcional)" aria-label="Observação" value="${esc(ai.text||'')}">${err}<button class="btn" data-a="aiphoto" ${ai.blob?'':'disabled'}>Identificar</button>`;return}
   b.innerHTML=`<p class="mut sm">Aponte a câmera para o código de barras da embalagem. Produto já lido entra direto na escolha da quantidade; produto novo é buscado no Open Food Facts e fica guardado com o código.</p>${err}
   <button class="btn" data-a="scanlive">${IC.code} Abrir a câmera</button>
   <form class="row" data-f="ean"><input class="inp grow" id="ean-in" inputmode="numeric" placeholder="ou digite o código" aria-label="Código de barras" autocomplete="off"><button class="btn ghost" type="submit">Buscar</button></form>
@@ -342,9 +347,24 @@ function drawRes(){const A=SH,q=norm(A.q||'').trim(),el=$('#res');if(!el)return;
     +(rc.length?`<div class="sec">Recentes · um toque repete</div>`+rc.map(e=>`<button class="it" data-a="again" data-n="${esc(e.name)}"><span class="nm">${esc(e.name)}<small>${esc(e.por)}</small></span><span class="kc">${nf(e.kcal)}</span></button>`).join(''):'')
     +`<div class="sec">${A.mode==='plan'?'Receitas':'Receitas e básicos'}</div>`+cat.filter(i=>i.rid).concat(A.mode==='plan'?[]:[3,561,410,488,53,182].map(i=>FID[i])).map(row).join('');return}
   const tk=q.split(/\s+/),hit=cat.filter(i=>{const n=norm(i.n+' '+(i.al||''));return tk.every(t=>n.includes(t))||(i.ean&&i.ean.includes(q))}).sort((a,b)=>norm(a.n).startsWith(tk[0])===norm(b.n).startsWith(tk[0])?0:norm(a.n).startsWith(tk[0])?-1:1).slice(0,40);
-  el.innerHTML=hit.length?hit.map(row).join(''):`<p class="emp" style="border:0">Não achei “${esc(A.q)}” na TACO nem nos seus produtos.${A.mode==='plan'?'':' Use <b>Código de barras</b> para um produto de embalagem ou <b>Rápido</b>.'}</p>`}
+  el.innerHTML=hit.length?hit.map(row).join(''):`<p class="emp" style="border:0">Não achei “${esc(A.q)}” na TACO nem nos seus produtos.${A.mode==='plan'?'':' Use <b>Código de barras</b> para um produto de embalagem, <b>Descrever</b> ou <b>Rápido</b>.'}</p>`}
 function commit(e){const A=SH,d=day(A.date);e.meal=A.meal;e.id=uid();(A.mode==='plan'?d.plan:d.entries).push(e);saveDay(A.date);A.n++}
 function pickProd(p){SH.ai={};SH.tab='buscar';SH.pick=prodItem(p);SH.unit=null;drawAdd()}
+async function shrink(file){try{const bm=await createImageBitmap(file),k=Math.min(1,1400/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(x=>r(x||file),'image/jpeg',.85))}catch(e){return file}}
+const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
+/* Descrever e Foto do prato: o Claude devolve alimento da TACO + gramas; os valores nutricionais são calculados aqui, pela tabela. */
+function aiItems(out){return (Array.isArray(out?.itens)?out.itens:[]).slice(0,12).map(i=>{const g=Math.round(num(i.gramas)),f=FID[i.taco_id],por=String(i.porcao||'').slice(0,60)||`${g} g`;
+  if(f&&g>0)return {...mkEntry(f,g,'',por),estq:1};
+  const x=i.estimado;return x?{name:String(i.nome||'Item').slice(0,80),por,g,kcal:r1(num(x.kcal)),p:r1(num(x.proteina)),c:r1(num(x.carbo)),f:r1(num(x.gordura)),fib:r1(num(x.fibra)),na:Math.round(num(x.sodio_mg)),est:1}:null}).filter(Boolean)}
+async function runAI(kind){const A=SH,ai=A.ai,body={alimentos:FOODS.map(f=>[f.id,f.n])};
+  if(kind==='text'){ai.text=($('#ai-t')?.value||'').trim();if(!ai.text){ai.err='Escreva o que você comeu.';return drawAddBody()}body.texto=ai.text}
+  else{ai.text=($('#ai-note')?.value||'').trim();if(!ai.blob)return;body.texto=ai.text;body.imagem=await b64(ai.blob)}
+  ai.err='';ai.busy=true;drawAddBody();
+  const {data,error}=await supabase.functions.invoke('estimar',{body});if(SH!==A)return;ai.busy=false;
+  if(error){let code='';try{code=(await error.context.json()).erro}catch(e){}
+    ai.err=code==='sem_chave'?'A função de estimativa ainda não tem a chave da API configurada no Supabase.':code==='limite'?'Muitas tentativas seguidas. Espere um pouco e tente de novo.':code==='recusado'?'O pedido não pôde ser atendido. Tente descrever de outro jeito.':!navigator.onLine?'Sem conexão. Use a busca ou o registro rápido.':'Não consegui identificar agora. Tente de novo ou use a busca.'}
+  else ai.items=aiItems(data);
+  drawAddBody()}
 async function gotEAN(raw){const A=SH,ai=A.ai,e=String(raw||'').replace(/\D/g,'');if(e.length<8){ai.err='Não li um código válido. Tente de novo ou digite os números.';return drawAddBody()}
   const known=byEAN(e);if(known){toast('Produto já conhecido');return pickProd(known)}
   ai.err='';ai.busy=true;drawAddBody();let p=null;try{p=await lookupEAN(e)}catch(x){ai.busy=false;if(SH!==A)return;ai.err='Sem conexão para buscar o produto. Você pode cadastrar pelo rótulo.';ai.ean=e;return drawAddBody()}
@@ -388,7 +408,8 @@ const ACT={
  pl:d=>{if(S.example){toast('Dados de exemplo. Toque em “Começar do zero” na tela Hoje.');return}openPl(d.k,d.id)},
  pldel:()=>{const d=day(SH.k);d.plan=d.plan.filter(x=>x.id!==SH.id);saveDay(SH.k);closeSheet()},
  water:d=>{leaveExample();const x=day(S.date);x.water=Math.max(0,(x.water||0)+ +d.n);saveDay(S.date);render()},
- aireset:()=>{SH.ai={};drawAddBody()},
+ aireset:()=>{SH.ai={text:SH.ai.text};drawAddBody()},aitext:()=>runAI('text'),aiphoto:()=>runAI('photo'),aidel:d=>{SH.ai.items.splice(+d.i,1);drawAddBody()},
+ aiadd:()=>{const n=SH.ai.items.length;SH.ai.items.forEach(e=>commit({...e}));SH.ai={};toast(`${n} ${n>1?'itens adicionados':'item adicionado'}`);drawAdd()},
  rt:d=>{const rt=RT(),a=rt[d.t].slice(),i=+d.i;if(a.includes(i)){if(a.length>1)a.splice(a.indexOf(i),1)}else a.push(i);rt[d.t]=a;S.kit.rt=rt;save('kitchen');render()},
  av:d=>{const rt=RT(),a=AV();a[d.id]=!a[d.id];rt.av=a;S.kit.rt=rt;save('kitchen');render()},
  cook:d=>openCook(d.id,d.n),cookn:d=>{SH.n=Math.max(1,SH.n+ +d.d);drawCook()},cookloc:d=>{SH.loc=d.l;drawCook()},
@@ -412,7 +433,7 @@ document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)retu
 document.addEventListener('input',ev=>{const t=ev.target;
   if(t.id==='q'){SH.q=t.value;drawRes()}else if(t.id==='qty'){SH.qty=num(t.value);pv()}else if(t.id==='ed-g')edPv()
   else if(t.id==='rc-q'){SH.q=t.value;drawRecRes()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
-document.addEventListener('change',ev=>{const t=ev.target;if(t.id&&t.id.startsWith('g-'))goalsOut()});
+document.addEventListener('change',async ev=>{const t=ev.target;if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
 document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.dataset.f;
   if(f==='ean')return gotEAN($('#ean-in').value);
   if(f==='login')return doLogin();
