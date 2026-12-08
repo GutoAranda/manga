@@ -313,7 +313,7 @@ const COOKED=/cozid|grelhad|assad|refogad|frit|ensopad/i;
 function prepCook(st){const m={};for(let i=0;i<7;i++)peek(addDays(st,i)).plan.forEach(e=>{if(!e.rid&&e.fn&&e.g&&COOKED.test(e.fn))m[e.fn]=(m[e.fn]||0)+e.g});return Object.entries(m).sort((x,y)=>y[1]-x[1])}
 function prep(){const st=planStart(),t=today();if(!st||st<=t)return null;const sc=schedule(),rt=RT(),items=S.shop.items||[],loose=prepCook(st),nc=sc.cook.length+loose.length;
   const cd=sc.cook.length?sc.cook[0].k:slot(addDays(st,-1),rt.cook),done=!!(S.kit.plano&&S.kit.plano.cooked);
-  const steps=[['Compras',sc.buy.length?`${sc.buy.length} ${sc.buy.length>1?'itens':'item'} · mercado ${dl(sc.buy[0].w)}`:'Nada para comprar.',sc.buy.length===0||(items.length>0&&items.every(i=>i.done)),'genshop','Ver lista'],
+  const steps=[['Compras',sc.buy.length?`${sc.buy.length} ${sc.buy.length>1?'itens':'item'} para ${BUYN.find(x=>x[0]===sc.days)[1]} · mercado ${dl(sc.buy[0].w)}`:'Nada para comprar.',sc.buy.length===0||(items.length>0&&items.every(i=>i.done)),'genshop','Ver lista'],
    ['Cozinha',nc?`${nc} ${nc>1?'preparos':'preparo'} · cozinhar ${dl(cd)}`:'Nada para cozinhar antes.',sc.cook.length===0&&(!loose.length||done),'prepcook','Ver o que cozinhar']];
   return {st,days:dayDiff(t,st),steps,loose,cook:sc.cook,cd,done}}
 function prepCard(){const p=prep();if(!p)return '';const nx=p.steps.findIndex(x=>!x[2]);
@@ -398,9 +398,12 @@ const dl=k=>k<=today()?'hoje':k===addDays(today(),1)?'amanhã':`${WDF[pkey(k).ge
 const slot=(k,days)=>{for(let x=k;x>=today();x=addDays(x,-1))if(days.includes(pkey(x).getDay()))return x;return today()};
 /* Do plano de refeições (o que comer) sai: quando, o que e quanto cozinhar; quando, o que e quanto comprar.
    Cada receita é marcada para o último dia de cozinha antes de ser comida; cada ingrediente, para a última ida ao mercado antes de ser usado. Porção comida 4 dias ou mais depois de pronta vai para o freezer. */
-function schedule(){const rt=RT(),have={},lots=[],loose=[];
+/* Período coberto por uma ida ao mercado, em dias (7, 14 ou 28). A cozinha segue semanal. */
+const BUYN=[[7,'1 semana'],[14,'2 semanas'],[28,'4 semanas']];
+const buyN=()=>{const n=+(S.kit.rt&&S.kit.rt.buy);return BUYN.some(x=>x[0]===n)?n:7};
+function schedule(){const rt=RT(),have={},lots=[],loose=[],p0=P0(),N=buyN();
   (S.kit.stock||[]).forEach(x=>have[x.rid]=(have[x.rid]||0)+x.left);
-  for(let k=today(),end=addDays(P0(),6);k<=end;k=addDays(k,1)){(peek(k).plan||[]).forEach(e=>{
+  for(let k=today(),end=addDays(p0,N-1);k<=end;k=addDays(k,1)){(peek(k).plan||[]).forEach(e=>{
     if(!e.rid){if(e.fn&&e.g)loose.push({n:e.fn,g:e.g,k});return}
     const r=recById(e.rid);if(!r)return;let need=e.pn||1;
     const h=Math.min(have[e.rid]||0,need);have[e.rid]=(have[e.rid]||0)-h;need-=h;
@@ -408,10 +411,13 @@ function schedule(){const rt=RT(),have={},lots=[],loose=[];
       if(!lot){lot={r,k:slot(k,rt.cook),left:r.y,eat:0,frz:0};lots.push(lot)}
       const u=Math.min(lot.left,need);lot.left-=u;need-=u;lot.eat+=u;if(dayDiff(lot.k,k)>=4)lot.frz+=u}})}
   const m={};lots.forEach(l=>{const id=l.k+'|'+l.r.id,x=m[id]||(m[id]={k:l.k,r:l.r,batches:0,eat:0,frz:0,left:0});x.batches++;x.eat+=l.eat;x.frz+=l.frz;x.left+=l.left});
-  const cook=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy={};
-  const add=(n,g,k)=>{const w=slot(k,rt.shop),id=w+'|'+n;(buy[id]||(buy[id]={n,g:0,w})).g+=g};
-  cook.forEach(c=>c.r.ing.forEach(([n,g])=>add(n,g*c.batches,c.k)));loose.forEach(l=>add(l.n,l.g,l.k));
-  return {cook,buy:Object.values(buy).sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)}}
+  const all=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy={},wkEnd=addDays(p0,6);
+  /* Uma ida ao mercado cobre o período inteiro: cai no dia de mercado anterior à primeira necessidade. */
+  const first=[...all.map(c=>c.k),...loose.map(l=>l.k)].sort()[0],w=first?slot(first,rt.shop):today();
+  const add=(n,g)=>{(buy[n]||(buy[n]={n,g:0,w})).g+=g};
+  all.forEach(c=>c.r.ing.forEach(([n,g])=>add(n,g*c.batches)));loose.forEach(l=>add(l.n,l.g));
+  const cook=all.filter(c=>c.k<=wkEnd);
+  return {cook,days:N,buy:Object.values(buy).sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)}}
 const toCook=()=>schedule().cook;
 /* avisos: o app grava uma agenda dos próximos 7 dias; a função de notificações lê esse documento para saber o que avisar */
 const AVN=[['meal','Hora de cada refeição','o que e quanto comer, no horário'],['day','Resumo da manhã','mercado, cozinha e porções do dia'],['thaw','Descongelar','na noite anterior à refeição'],['exp','Validade','porção na geladeira perto dos 4 dias'],['log','Faltou registrar','à noite, se houver refeição sem registro'],['plan','Planejar a semana','na véspera do dia de mercado']];
@@ -448,6 +454,7 @@ function vCompras(){const its=S.shop.items||[],done=its.filter(i=>i.done).length
     return `<h2 class="j" style="font-size:18px;font-weight:600;margin-top:6px">${w?'Comprar '+dl(w):'Outros itens'}<span class="mut sm" style="font-family:var(--ui);font-weight:400"> · ${sub.length} ${sub.length>1?'itens':'item'}</span></h2>`+Object.keys(CAT).map(c=>{const g=sub.filter(i=>i.cat===c).sort((a,b)=>a.done-b.done);return g.length?`<section class="card" style="gap:0;padding:10px 16px"><h3 style="font-size:16px;font-weight:600;padding:6px 0">${CAT[c]}</h3>${g.map(i=>`<button class="ck ${i.done?'done':''}" data-a="ck" data-id="${i.id}" role="checkbox" aria-checked="${i.done}"><i>${i.done?'✓':''}</i><span class="nm">${esc(i.name)}</span><span class="num mut sm">${esc(i.qty||'')}</span></button>`).join('')}</section>`:''}).join('')}).join('');
   return `<h1 class="h1">Compras</h1>
   <section class="card">${its.length?`<div class="row between"><div class="num" style="font:600 22px var(--disp)">${done} de ${its.length} no carrinho</div><div class="bar grow" style="max-width:120px"><i style="width:${done/its.length*100}%;background:var(--ok)"></i></div></div>`:`<p class="mut sm">Lista vazia. Puxe do plano ou inclua itens à mão.</p>`}
+  <div><div class="sm mut">Comprar para</div><div class="chips" style="margin-top:6px;flex-wrap:wrap;overflow:visible">${BUYN.map(x=>`<button class="chip ${buyN()===x[0]?'on':''}" data-a="buyn" data-n="${x[0]}">${x[1]}</button>`).join('')}</div></div>
   <div class="row wrap"><button class="btn sm" data-a="genshop">Puxar do plano</button>${done?`<button class="btn sm ghost" data-a="clearshop">Tirar os ${done} comprados</button>`:''}</div>
   <form class="row" data-f="shopadd"><input class="inp grow" id="shop-new" placeholder="Adicionar item à mão" autocomplete="off" aria-label="Novo item da lista"><button class="btn ghost" type="submit">Incluir</button></form></section>
   ${groups}
@@ -681,7 +688,8 @@ const ACT={
  recsave:()=>{recSync();if(!SH.name.trim()||!SH.ing.length)return toast('Dê um nome e inclua ao menos um ingrediente.');(S.kit.recipes=S.kit.recipes||[]).push({id:'u-'+uid(),name:SH.name.trim().slice(0,80),y:SH.y,ing:SH.ing.filter(x=>x[1]>0),custom:1});save('kitchen');toast('Receita salva');closeSheet()},
  delrec:d=>{S.kit.recipes=S.kit.recipes.filter(r=>r.id!==d.id);save('kitchen');render()},
  delprod:d=>{S.kit.products=S.kit.products.filter(p=>p.id!==d.id);save('kitchen');render()},
- genshop:()=>{leaveExample();const gen=genShopItems(),its=S.shop.items||[];S.shop.items=its.filter(i=>i.src!=='plano'||i.done).concat(gen.filter(g=>!its.some(i=>i.done&&i.src==='plano'&&i.name===g.name&&i.when===g.when)));save('shop');toast(gen.length?`${gen.length} itens do plano na lista`:'O plano da semana não pede compras agora');go('compras')},
+ buyn:d=>{const rt=RT();rt.buy=+d.n;S.kit.rt=rt;save('kitchen');if((S.shop.items||[]).some(i=>i.src==='plano'))return ACT.genshop();render()},
+ genshop:()=>{leaveExample();const gen=genShopItems(),its=S.shop.items||[];S.shop.items=its.filter(i=>i.src!=='plano'||i.done).concat(gen.filter(g=>!its.some(i=>i.done&&i.src==='plano'&&i.name===g.name&&i.when===g.when)));save('shop');toast(gen.length?`${gen.length} itens do plano para ${BUYN.find(x=>x[0]===buyN())[1]}`:'O plano não pede compras neste período');go('compras')},
  ck:d=>{if(S.example){const i=S.shop.items.find(x=>x.id===d.id);i.done=!i.done;return render()}const i=S.shop.items.find(x=>x.id===d.id);i.done=!i.done;save('shop');render()},
  clearshop:()=>{leaveExample();S.shop.items=(S.shop.items||[]).filter(i=>!i.done);save('shop');render()},
  usetdee:d=>{const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal:0},S.profile||{});p.tdee=+d.n;p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas recalculadas com o gasto estimado');render()},
