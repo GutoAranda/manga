@@ -548,7 +548,6 @@ async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p')
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
 function start(uid){if(started)return;started=true;$('#nav').hidden=false;loadLocal();
-  if(!S.profile&&!Object.keys(S.days).length&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length){S.example=true;buildExample()}
   S.view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'hoje';render();initRemote(uid).catch(()=>{})}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
 else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT'||ev==='INITIAL_SESSION')showLogin()})}
