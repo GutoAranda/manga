@@ -1,6 +1,6 @@
 # Arquivo de plano do Manga
 
-Um plano é um arquivo `.json` com até 7 dias de refeições. Serve para guardar um plano, levar para outro aparelho,
+Um plano é um arquivo `.json` com uma semana de refeições (até 7 dias) que se repete por um número de semanas. Serve para guardar um plano, levar para outro aparelho,
 enviar a alguém ou receber um plano pronto (de uma nutricionista, por exemplo).
 
 ## Como importar
@@ -8,7 +8,8 @@ enviar a alguém ou receber um plano pronto (de uma nutricionista, por exemplo).
 1. Abra **Plano**.
 2. Toque em **Importar um plano** (ou em **Exportar ou importar → Importar arquivo**, se já houver um plano).
 3. Escolha o arquivo.
-4. Responda **quando o plano começa**: hoje, amanhã, na próxima segunda ou em outra data.
+4. Responda **quando o plano começa** (hoje, amanhã, na próxima segunda ou outra data) e **por quanto tempo**
+   (8, 12, 16 ou 24 semanas).
 5. Toque em **Importar**.
 
 Se a data de início for futura, o Manga abre a **preparação**: até lá, mostra o que comprar e o que cozinhar.
@@ -22,6 +23,7 @@ Para ter um arquivo de exemplo, use **Exportar ou importar → Baixar um arquivo
   "app": "manga",
   "tipo": "plano",
   "versao": 1,
+  "semanas": 8,
   "dias": [
     {
       "dia": "segunda",
@@ -40,8 +42,9 @@ Para ter um arquivo de exemplo, use **Exportar ou importar → Baixar um arquivo
 }
 ```
 
-- `wd`: dia da semana, de 0 (domingo) a 6 (sábado). Cada dia do arquivo vai para o primeiro dia com esse dia da
-  semana a partir da data de início.
+- `semanas`: duração do plano; sem esse campo, vale 8. Dá para mudar na hora de importar.
+- `wd`: dia da semana, de 0 (domingo) a 6 (sábado). Cada dia do arquivo vale para todos os dias com esse dia da
+  semana, do início ao fim do plano.
 - `refeicoes`: `cafe`, `almoco`, `lanche`, `jantar` ou o código de uma refeição criada no app. Um código desconhecido
   cai na última refeição da lista.
 - Item com `taco` (número do alimento na TACO, 4ª edição) e `gramas`: o app recalcula calorias e nutrientes pela
