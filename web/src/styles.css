@@ -145,6 +145,21 @@ svg text{font-family:var(--ui);fill:var(--mut);font-size:11px}
 .emo{font-size:24px;line-height:1;width:30px;text-align:center;flex:none}
 .emp2{display:flex;align-items:center;gap:14px;padding:6px 0 10px;flex-wrap:wrap}
 .meal header svg{margin-right:2px}
+/* simples: dobras, passos, resumo */
+.fold{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;font:600 17px var(--disp);min-height:32px}
+.step{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--bd);opacity:.55}.step.on,.step.ok{opacity:1}
+.step>b{width:30px;height:30px;border-radius:50%;background:var(--sf2);display:grid;place-items:center;font:600 15px var(--disp);flex:none}
+.step.on>b{background:var(--manga);color:#17332B}.step.ok>b{background:var(--ok);color:#fff}
+.step .nm{flex:1;line-height:1.25}.step small{display:block;color:var(--mut);font-size:13px}
+.herok{border-top:1px solid rgba(23,51,43,.18);padding-top:10px;width:100%;text-align:left;color:inherit;font-size:14px}.herok span:last-child{text-decoration:underline;text-underline-offset:3px}
+.todo{gap:8px}.todo .tag{font-size:14px;padding:8px 14px;min-height:38px}
+.prev.p3{grid-template-columns:repeat(3,minmax(0,1fr))}.prev.p3 div{background:var(--sf2)}
+.grow2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center}
+@media (max-width:759px){
+  nav .fab{position:absolute;right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:3;min-height:0;padding:0}
+  nav .fab span{margin-top:0;width:58px;height:58px}
+  #scroll{padding-bottom:104px}
+}
 /* tablet e PC: trilho lateral, cartões em colunas e folhas como janela */
 @media (min-width:760px){
   body{overflow:auto;background:var(--bg)}
@@ -159,7 +174,7 @@ svg text{font-family:var(--ui);fill:var(--mut);font-size:11px}
   nav .fab span{margin-top:0}
   #scroll{display:block;padding:22px 28px 40px;columns:2;column-gap:18px}
   #scroll>*{margin:0 0 16px;break-inside:avoid}
-  #scroll>:not(.card){column-span:all}
+  #scroll>:not(.card):not(.todo){column-span:all}
   #scroll>.card{width:100%}
   #sheet{align-items:center;justify-content:center;padding:24px}
   .sh{max-width:560px;max-height:100%;border-radius:24px;padding-bottom:16px}
