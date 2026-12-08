@@ -60,8 +60,11 @@ const S={profile:null,days:{},weights:{},kit:{recipes:[],stock:[],products:[]},s
 const LS='manga:v1';
 const OPEN={};const EXMSG='Dados de exemplo. Toque em “Começar do zero” na tela Hoje.';
 const T=()=>S.profile?.t||DEF;
-const day=k=>S.days[k]||(S.days[k]={entries:[],plan:[],water:0});
-const peek=k=>S.days[k]||{entries:[],plan:[],water:0};
+/* Plano de várias semanas: a semana-modelo (S.kit.plano.sem, por dia da semana) vale para cada dia do período.
+   O dia só ganha cópia própria quando é mexido; `pm` guarda de qual plano veio, para não repetir. */
+const tplFor=k=>{const p=S.kit.plano;if(!p||!p.sem||!p.start||k<p.start||k<today()||k>addDays(p.start,7*(p.weeks||8)-1))return null;const l=p.sem[pkey(k).getDay()];return l&&l.length?l.map((e,i)=>({...e,id:'t'+k.replace(/-/g,'')+'-'+i})):null};
+const day=k=>{const d=S.days[k]||(S.days[k]={entries:[],plan:[],water:0});const p=S.kit.plano;if(p&&d.pm!==p.id){const t=tplFor(k);if(t){d.plan=d.plan.concat(clone(t));d.pm=p.id}}return d};
+const peek=k=>{const d=S.days[k]||{entries:[],plan:[],water:0},p=S.kit.plano;if(p&&d.pm!==p.id){const t=tplFor(k);if(t)return {...d,plan:d.plan.concat(t)}}return d};
 const recipes=()=>BUILTIN.concat(S.kit.recipes||[]);
 const recById=id=>recipes().find(r=>r.id===id);
 function recItem(r){ // receita como item da busca (por 100 g + medida "porção")
@@ -269,6 +272,7 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,is
   ${S.example?`<div class="note"><span>Estes são dados de exemplo. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="voce" data-o="metas">Calcular as minhas</button></div>`:''}
   ${bd&&bd.late?`<div class="note"><span><b>Hora de um novo registro de medidas e fotos.</b> ${bd.days==null?'Você ainda não fez nenhum registro.':`O último foi há ${bd.days} dias.`}</span><span class="row wrap"><button class="btn sm" data-a="corpo">Registrar agora</button><button class="btn sm ghost" data-a="bsnz">Lembrar em 3 dias</button></span></div>`:''}
   <div class="datebar"><button class="ico" data-a="date" data-k="${addDays(k,-1)}" aria-label="Dia anterior">‹</button><b>${isT?'Hoje, '+pkey(k).toLocaleDateString('pt-BR',{day:'numeric',month:'long'}):longDate(k)}</b><button class="ico" data-a="date" data-k="${addDays(k,1)}" aria-label="Próximo dia">›</button></div>
+  ${isT?prepCard():''}
   <section class="card hero4"><div class="row" style="gap:18px">${kring(t.kcal,g.kcal)}<div class="grow" style="display:flex;flex-direction:column;gap:11px;min-width:0">${ml('Proteína','--pro',t.p,g.p)}${ml('Carboidrato','--car',t.c,g.c)}${ml('Gordura','--fat',t.f,g.f)}</div></div>
     <p class="sm">${msg}</p>
     <button class="row between sm herok" data-a="tg" data-k="num" aria-expanded="${!!OPEN.num}"><span class="mut"><b class="num" style="color:var(--ink)">${nf(t.kcal)}</b> de ${nf(g.kcal)} kcal</span><span>${OPEN.num?'ocultar':'fibra e sódio'}</span></button>
@@ -278,31 +282,76 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,is
   <div class="row todo"><button class="btn sm ghost" data-a="meals">Editar refeições</button></div>
   <section class="card"><div class="row between"><h2>Água</h2><span class="num mut">${nf(d.water/1000,2)} de ${nf(g.water/1000,1)} L</span></div><div class="cups">${Array.from({length:cups},(_,i)=>`<i class="${d.water>=(i+1)*250?'on':''}"></i>`).join('')}</div><div class="row"><button class="btn sm" data-a="water" data-n="250">+ 1 copo</button>${d.water?`<button class="btn sm ghost" data-a="water" data-n="-250">Tirar</button>`:''}</div></section>`}
 
-function planStats(){let np=0,sk=0,nd=0;const ds=[];for(let i=0;i<7;i++){const k=addDays(today(),i),d=peek(k);np+=d.plan.length;if(d.plan.length)ds.push(k);const tot=totals(k,'plan').kcal+totals(k).kcal;if(tot){sk+=tot;nd++}}return {np,ds,avg:nd?sk/nd:0}}
-function vSemana(){const t0=today(),g=T(),sc=schedule(),ps=planStats();
+/* O plano cobre 7 dias a partir da data de início; sem data (ou com ela no passado), a partir de hoje. */
+const planStart=()=>{const x=S.kit.plano&&S.kit.plano.start;return /^\d{4}-\d{2}-\d{2}$/.test(x||'')?x:null};
+const planWeeks=()=>Math.min(52,Math.max(1,Math.round(+(S.kit.plano&&S.kit.plano.weeks)||8)));
+const planEnd=()=>planStart()?addDays(planStart(),7*planWeeks()-1):null;
+const WKS=[8,12,16,24];
+const P0=()=>{const x=planStart(),t=today();return x&&x>t?x:t};
+function planStats(){let np=0,sk=0,nd=0;const ds=[];for(let i=0;i<7;i++){const k=addDays(P0(),i),d=peek(k);np+=d.plan.length;if(d.plan.length)ds.push(k);const tot=totals(k,'plan').kcal+totals(k).kcal;if(tot){sk+=tot;nd++}}return {np,ds,avg:nd?sk/nd:0}}
+function vSemana(){const t0=P0(),g=T(),sc=schedule(),ps=planStats();
   const hist=Array.from({length:7},(_,i)=>peek(addDays(t0,i-7)).entries.length).some(Boolean);
   const step=(n,on,done,t,sub,btn)=>`<div class="step ${on?'on':''} ${done?'ok':''}"><b>${done?'✓':n}</b><span class="nm">${t}<small>${sub}</small></span>${on?btn:''}</div>`;
   const top=ps.ds.length<2?`<section class="card"><h2>Seu plano em 3 passos</h2>
-    ${step(1,!ps.np,!!ps.np,'Planeje um dia','Escolha o que comer em cada refeição.',`<button class="btn sm" data-a="plan" data-k="${t0}">Planejar hoje</button>`)}
+    ${step(1,!ps.np,!!ps.np,'Planeje um dia','Escolha o que comer em cada refeição.',`<button class="btn sm" data-a="plan" data-k="${t0}">${t0>today()?'Planejar o 1º dia':'Planejar hoje'}</button>`)}
     ${step(2,ps.ds.length===1,false,'Repita nos outros dias','Copie o dia pronto para o resto da semana.',`<button class="btn sm" data-a="copyday" data-k="${ps.ds[0]}">Repetir</button>`)}
     ${step(3,false,false,'Gere a lista de compras','O Manga calcula o que cozinhar e o que comprar.','')}
     ${!ps.np?`<div class="row wrap" style="border-top:1px solid var(--bd);padding-top:12px"><button class="btn sm ghost" data-a="plimport">Importar um plano</button>${hist?`<button class="btn sm ghost" data-a="lastweek">Repetir a semana passada</button>`:''}</div>`:''}</section>`
-   :`<section class="card"><div><div class="num" style="font:600 24px var(--disp)">${nf(ps.avg)} kcal por dia</div><div class="mut sm">${ps.np} itens planejados em ${ps.ds.length} dias · sua meta é ${nf(g.kcal)}</div></div>
+   :`<section class="card"><div><div class="num" style="font:600 24px var(--disp)">${nf(ps.avg)} kcal por dia</div><div class="mut sm">${ps.np} itens planejados em ${ps.ds.length} dias · sua meta é ${nf(g.kcal)}</div>${planInfo()}</div>
     ${sc.cook.length||sc.buy.length?`<div class="row wrap todo">${sc.cook.length?`<button class="tag car" data-a="go" data-v="cozinha">Cozinhar ${dl(sc.cook[0].k)} · ${sc.cook.length} ${sc.cook.length>1?'receitas':'receita'} ›</button>`:''}${sc.buy.length?`<button class="tag ok" data-a="genshop">Mercado ${dl(sc.buy[0].w)} · ${sc.buy.length} ${sc.buy.length>1?'itens':'item'} ›</button>`:''}</div>`:''}
-    <div class="row wrap"><button class="btn sm" data-a="genshop" ${sc.buy.length?'':'disabled'}>Montar lista de compras</button><button class="btn sm ghost" data-a="plmore">Exportar ou importar</button></div></section>`;
+    <div class="row wrap"><button class="btn sm" data-a="genshop" ${sc.buy.length?'':'disabled'}>Montar lista de compras</button><button class="btn sm ghost" data-a="plmore">Exportar ou importar</button><button class="btn sm ghost" data-a="plstart">${S.kit.plano&&S.kit.plano.sem?'Início e duração':'Definir início e duração'}</button></div></section>`;
   const days=Array.from({length:7},(_,i)=>{const k=addDays(t0,i),d=peek(k),tot=totals(k,'plan').kcal+totals(k).kcal;
     const rows=MEALS.map(([id,,short])=>{const es=d.entries.filter(e=>mOf(e)===id),pl=d.plan.filter(e=>mOf(e)===id);if(!es.length&&!pl.length)return '';
       return `<div class="pm"><span class="ml">${esc(short)}</span><div class="its">${es.map(e=>`<span class="pchip done">${esc(e.name)}</span>`).join('')}${pl.map(e=>`<button class="pchip" data-a="pl" data-k="${k}" data-id="${e.id}">${esc(e.name)}</button>`).join('')}</div></div>`}).join('');
     return `<section class="card dayc"><div class="row between"><h3 style="font-size:18px;font-weight:600">${relDate(k)}</h3><span class="num sm mut">${tot?nf(tot)+' kcal':'livre'}</span></div>${rows}
     <div class="row wrap" style="padding-top:6px"><button class="btn sm ghost" data-a="plan" data-k="${k}">+ Adicionar</button>${d.plan.length?`<button class="btn sm ghost" data-a="copyday" data-k="${k}">Repetir em outros dias</button>`:''}</div></section>`}).join('');
-  return `<h1 class="h1">Plano</h1><p class="mut">Você escolhe o que comer nos próximos 7 dias. O Manga diz o que cozinhar e comprar.</p>${top}${days}`}
+  return `<h1 class="h1">Plano</h1><p class="mut">Você monta uma semana e ela se repete pelo tempo do plano. O Manga diz o que cozinhar e comprar.</p>${prepCard()}${planOver()}${top}${days}`}
+/* ---------- preparação: do dia em que o plano é marcado até a data de início ---------- */
+const shortDay=k=>pkey(k).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+/* Preparar é comprar e cozinhar. Dos alimentos soltos do plano, entram em "cozinhar" os que a TACO descreve já prontos. */
+const COOKED=/cozid|grelhad|assad|refogad|frit|ensopad/i;
+function prepCook(st){const m={};for(let i=0;i<7;i++)peek(addDays(st,i)).plan.forEach(e=>{if(!e.rid&&e.fn&&e.g&&COOKED.test(e.fn))m[e.fn]=(m[e.fn]||0)+e.g});return Object.entries(m).sort((x,y)=>y[1]-x[1])}
+function prep(){const st=planStart(),t=today();if(!st||st<=t)return null;const sc=schedule(),rt=RT(),items=S.shop.items||[],loose=prepCook(st),nc=sc.cook.length+loose.length;
+  const cd=sc.cook.length?sc.cook[0].k:slot(addDays(st,-1),rt.cook),done=!!(S.kit.plano&&S.kit.plano.cooked);
+  const steps=[['Compras',sc.buy.length?`${sc.buy.length} ${sc.buy.length>1?'itens':'item'} para ${BUYN.find(x=>x[0]===sc.days)[1]} · mercado ${dl(sc.buy[0].w)}`:'Nada para comprar.',sc.buy.length===0||(items.length>0&&items.every(i=>i.done)),'genshop','Ver lista'],
+   ['Cozinha',nc?`${nc} ${nc>1?'preparos':'preparo'} · cozinhar ${dl(cd)}`:'Nada para cozinhar antes.',sc.cook.length===0&&(!loose.length||done),'prepcook','Ver o que cozinhar']];
+  return {st,days:dayDiff(t,st),steps,loose,cook:sc.cook,cd,done}}
+function prepCard(){const p=prep();if(!p)return '';const nx=p.steps.findIndex(x=>!x[2]);
+  return `<section class="card"><div><p class="xs mut eyebrow">Preparação</p><h2>Seu plano começa ${dl(p.st)}</h2><p class="mut sm">${p.days===1?'Falta 1 dia':`Faltam ${p.days} dias`}${nx<0?' · tudo pronto para começar':' · antes, compras e cozinha'}</p></div>
+  ${p.steps.map((x,i)=>`<div class="step on ${x[2]?'ok':''}"><b>${x[2]?'✓':i+1}</b><span class="nm">${x[0]}<small>${x[1]}</small></span><button class="btn sm ${i===nx?'':'ghost'}" data-a="${x[3]}">${x[4]}</button></div>`).join('')}
+  <button class="link" data-a="plstart" style="align-self:flex-start">Mudar a data de início</button></section>`}
+function openPrepCook(){const p=prep();if(!p)return;SH={t:'prepcook'};
+  openSheet(`${shHead('O que cozinhar')}<div class="sh-b"><p class="mut sm">Para os 7 dias do plano, cozinhando ${dl(p.cd)}.</p>
+  ${p.cook.length?`<div>${p.cook.map(c=>`<div class="it"><span class="nm">${esc(c.r.name)}<small>${c.batches>1?c.batches+' receitas':'1 receita'} · ${nf(c.eat,1)} porções para o plano</small></span></div>`).join('')}</div><button class="btn sm ghost" data-a="go" data-v="cozinha" style="align-self:flex-start">Abrir a Cozinha</button>`:''}
+  ${p.loose.length?`<div>${p.loose.map(([n,g])=>`<div class="it"><span class="nm">${esc(n)}</span><span class="kc">${g>=1000?nf(g/1000,2)+' kg':nf(g)+' g'}</span></div>`).join('')}</div><p class="xs mut">Quantidade do alimento já pronto, como na TACO: é quanto precisa sair da panela para a semana.</p>`:''}
+  ${!p.cook.length&&!p.loose.length?'<p>Este plano não tem nada para cozinhar antes.</p>':''}</div>
+  ${p.loose.length?`<button class="btn ${p.done?'ghost':''}" data-a="prepdone">${p.done?'Desmarcar: ainda falta cozinhar':'Marcar como pronto'}</button>`:''}`,true)}
+function openStart(){SH={t:'pstart',d:P0(),weeks:WKS.includes(planWeeks())?planWeeks():8};drawStart()}
+function drawStart(){const t=today(),has=!!(S.kit.plano&&S.kit.plano.sem);openSheet(`${shHead('Início e duração')}<p class="mut sm">${has?'Ao mudar a data, o plano inteiro acompanha.':'A semana que você montou passa a se repetir pelo tempo escolhido.'} Até o início, o Manga mostra o que comprar e o que cozinhar.</p>
+  <label class="f">Começa em<input class="inp" type="date" id="ps-d" min="${t}" value="${SH.d}"></label>
+  <div><div class="f">Por quanto tempo?</div><div class="chips" style="margin-top:6px">${WKS.map(w=>`<button class="chip ${SH.weeks===w?'on':''}" data-a="psw" data-w="${w}">${w} semanas</button>`).join('')}</div></div>
+  <p class="mut sm">Termina ${shortDay(addDays(SH.d,7*SH.weeks-1))}.</p><button class="btn" data-a="plstartok">Salvar</button>`)}
+/* A semana visível (7 dias a partir do início ou de hoje) vira a semana-modelo, por dia da semana. */
+function semFromWindow(){const sem={};for(let i=0;i<7;i++){const k=addDays(P0(),i),pl=peek(k).plan;if(pl.length)sem[pkey(k).getDay()]=pl.map(e=>{const c=clone(e);delete c.id;return c})}return sem}
+/* Tira dos dias de hoje em diante o que veio do plano; devolve os documentos mexidos. */
+function planWipe(){const ids=[],t=today();Object.keys(S.days).forEach(k=>{const d=S.days[k];if(k>=t&&(d.plan.length||d.pm)){d.plan=[];delete d.pm;ids.push('d-'+k)}});return ids}
+/* Define o plano: início, duração e semana-modelo. Os dias futuros voltam a seguir o modelo. */
+function planSet(start,weeks,sem){const ids=planWipe();S.kit.plano={id:uid(),start,weeks,sem};save('kitchen',...ids)}
+function planInfo(){const p=S.kit.plano,st=planStart();if(!p||!p.sem||!st)return '';const t=today(),end=planEnd();if(t>end)return '';
+  return `<div class="mut sm">${st>t?`${planWeeks()} semanas · de ${shortDate(st)} a ${shortDate(end)}`:`Semana ${Math.floor(dayDiff(st,t)/7)+1} de ${planWeeks()} · até ${shortDate(end)}`}</div>`}
+function planOver(){const p=S.kit.plano;if(!p||!p.sem||!planStart()||today()<=planEnd())return '';
+  return `<div class="note"><span>Seu plano de ${planWeeks()} semanas terminou em ${shortDate(planEnd())}.</span><button class="btn sm" data-a="plrenew">Renovar por 8 semanas</button></div>`}
+const PLAN_TEMPLATE=()=>({app:'manga',tipo:'plano',versao:1,leia:'Modelo de plano do Manga. Cada dia tem wd (0 = domingo ... 6 = sábado) e as refeições (cafe, almoco, lanche, jantar ou o código de uma refeição sua). Cada item: taco (número do alimento na tabela TACO) com gramas, ou nome com kcal, proteina, carbo e gordura. O app recalcula os valores dos itens com número TACO. Até 7 dias, que se repetem pelo número de semanas (semanas).',
+  semanas:8,
+  dias:[{dia:'segunda',wd:1,refeicoes:{cafe:[{nome:'Pão, trigo, francês',taco:53,gramas:50,porcao:'1 unidade'},{nome:'Ovo, de galinha, inteiro, cozido/10minutos',taco:488,gramas:90,porcao:'2 unidades'}],almoco:[{nome:'Arroz, integral, cozido',taco:1,gramas:150,porcao:'150 g'}],jantar:[{nome:'Prato do restaurante',porcao:'1 prato',kcal:650,proteina:40,carbo:70,gordura:20,fibra:8,sodio_mg:900}]}},
+   {dia:'terça',wd:2,refeicoes:{cafe:[{nome:'Mamão, Papaia, cru',taco:226,gramas:310,porcao:'1 unidade'}]}}],receitas:[]});
 /* plano: copiar um dia, exportar, importar */
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function planOut(){const dias=[],rids=new Set();
-  for(let i=0;i<7;i++){const k=addDays(today(),i),pl=peek(k).plan;if(!pl.length)continue;const ref={};
+  for(let i=0;i<7;i++){const k=addDays(P0(),i),pl=peek(k).plan;if(!pl.length)continue;const ref={};
     MEALS.forEach(([id])=>{const x=pl.filter(e=>mOf(e)===id);if(x.length)ref[id]=x.map(e=>{if(e.rid)rids.add(e.rid);return {nome:e.name,taco:e.taco||null,receita:e.rid||null,porcoes:e.pn||null,gramas:e.g||0,porcao:e.por,kcal:e.kcal,proteina:e.p,carbo:e.c,gordura:e.f,fibra:e.fib,sodio_mg:e.na}})});
     dias.push({dia:WDF[pkey(k).getDay()],wd:pkey(k).getDay(),refeicoes:ref})}
-  return {app:'manga',tipo:'plano',versao:1,criado:new Date().toISOString(),dias,receitas:(S.kit.recipes||[]).filter(r=>rids.has(r.id)).map(r=>({id:r.id,nome:r.name,rende:r.y,ingredientes:r.ing}))}}
+  return {app:'manga',tipo:'plano',versao:1,criado:new Date().toISOString(),semanas:planWeeks(),dias,receitas:(S.kit.recipes||[]).filter(r=>rids.has(r.id)).map(r=>({id:r.id,nome:r.name,rende:r.y,ingredientes:r.ing}))}}
 function planText(){const sc=schedule();let o='Plano Manga\n';
   for(let i=0;i<7;i++){const k=addDays(today(),i),pl=peek(k).plan;if(!pl.length)continue;const ld=longDate(k);o+=`\n${ld[0].toUpperCase()+ld.slice(1)} · ${nf(totals(k,'plan').kcal)} kcal\n`;
     MEALS.forEach(([id,name])=>{const x=pl.filter(e=>mOf(e)===id);if(x.length)o+=`${name}: ${x.map(e=>`${e.name} (${e.por})`).join('; ')}\n`})}
@@ -310,31 +359,36 @@ function planText(){const sc=schedule();let o='Plano Manga\n';
   if(sc.buy.length)o+='\nComprar\n'+sc.buy.map(b=>{const f=findFood(b.n);return `- ${dl(b.w)}: ${buyName(b.n)}${f?', '+qtyTxt(f,b.g):''}`}).join('\n')+'\n';
   return o}
 /* Lê um arquivo de plano. Nada do arquivo é usado sem conferência: alimento da TACO e receita têm os valores recalculados aqui; texto é cortado; número é convertido. */
-function planIn(obj){if(!obj||obj.app!=='manga'||obj.tipo!=='plano'||!Array.isArray(obj.dias))return null;
-  const recs=(Array.isArray(obj.receitas)?obj.receitas:[]).slice(0,50).map(r=>{if(!r||!r.nome)return null;const ing=(Array.isArray(r.ingredientes)?r.ingredientes:[]).filter(x=>Array.isArray(x)&&FM[x[0]]&&num(x[1])>0).slice(0,40).map(x=>[x[0],num(x[1])]);
-    return ing.length?{id:/^u-[a-z0-9]{1,30}$/.test(String(r.id))?String(r.id):'u-'+uid(),name:String(r.nome).slice(0,80),y:Math.min(100,Math.max(1,Math.round(num(r.rende))||1)),ing,custom:1}:null}).filter(Boolean);
-  const R=id=>recById(id)||recs.find(r=>r.id===id),days={};let n=0;
-  obj.dias.slice(0,7).forEach(dd=>{if(!dd||typeof dd.refeicoes!=='object'||!dd.refeicoes)return;const wd=Math.round(num(dd.wd));if(!(wd>=0&&wd<=6))return;let k=today();while(pkey(k).getDay()!==wd)k=addDays(k,1);const out=[];
+function planIn(obj,start){if(!obj||obj.app!=='manga'||obj.tipo!=='plano'||!Array.isArray(obj.dias))return null;
+  const out0=[],src={},recs=(Array.isArray(obj.receitas)?obj.receitas:[]).slice(0,50).map(r=>{if(!r||!r.nome)return null;const all=(Array.isArray(r.ingredientes)?r.ingredientes:[]).filter(x=>Array.isArray(x)&&num(x[1])>0),ing=all.filter(x=>FM[x[0]]).slice(0,40).map(x=>[x[0],num(x[1])]);
+    all.filter(x=>!FM[x[0]]).forEach(x=>out0.push(`ingrediente “${String(x[0]).slice(0,50)}” da receita “${String(r.nome).slice(0,40)}”`));if(!ing.length)out0.push(`receita “${String(r.nome).slice(0,50)}” (sem ingredientes conhecidos)`);
+    if(!ing.length)return null;const o={id:/^u-[a-z0-9-]{1,30}$/.test(String(r.id))?String(r.id):'u-'+uid(),name:String(r.nome).slice(0,80),y:Math.min(100,Math.max(1,Math.round(num(r.rende))||1)),ing,custom:1};if(r.id!=null)src[String(r.id)]=o;return o}).filter(Boolean);
+  const R=id=>src[id]||recById(id),days={};let n=0;
+  obj.dias.slice(0,7).forEach(dd=>{if(!dd||typeof dd.refeicoes!=='object'||!dd.refeicoes)return;const wd=Math.round(num(dd.wd));if(!(wd>=0&&wd<=6))return;let k=start&&start>today()?start:today();while(pkey(k).getDay()!==wd)k=addDays(k,1);const out=[];
     Object.keys(dd.refeicoes).slice(0,12).forEach(key=>{const id=MEALS.some(m=>m[0]===key)?key:MEALS[MEALS.length-1][0];(Array.isArray(dd.refeicoes[key])?dd.refeicoes[key]:[]).slice(0,20).forEach(x=>{if(!x)return;let e=null;const g=Math.min(5000,num(x.gramas)),por=String(x.porcao||'').slice(0,60),r=x.receita&&R(String(x.receita));
       if(r){const it=recItem(r),pn=Math.min(20,Math.max(.25,num(x.porcoes)||1));e=mkEntry(it,pn*it.m[0][1],id,por||`${nf(pn,2)} porção`)}
       else if(FID[x.taco]&&g>0)e=mkEntry(FID[x.taco],g,id,por)
       else if(x.nome)e={id:uid(),meal:id,name:String(x.nome).slice(0,80),por:por||'1 porção',g:Math.round(g),kcal:r1(num(x.kcal)),p:r1(num(x.proteina)),c:r1(num(x.carbo)),f:r1(num(x.gordura)),fib:r1(num(x.fibra)),na:Math.round(num(x.sodio_mg))};
-      if(e){out.push(e);n++}})});
+      if(e){out.push(e);n++}else out0.push(x.receita?`item da receita “${String(x.receita).slice(0,40)}”, que não veio no arquivo`:`item sem nome nem alimento da tabela`)})});
     if(out.length)days[k]=(days[k]||[]).concat(out)});
-  return n?{days,recs,n}:null}
+  return n?{days,recs,n,out:out0}:null}
 function pickPlanFile(){const i=document.createElement('input');i.type='file';i.accept='application/json,.json';
-  i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>1e6)return toast('Arquivo grande demais para ser um plano.');let p=null;try{p=planIn(JSON.parse(await f.text()))}catch(e){}
-    if(!p)return toast('Este arquivo não é um plano do Manga.');SH={t:'imp',p};drawImp()};i.click()}
+  i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>1e6)return toast('Arquivo grande demais para ser um plano.');let p=null,obj=null;try{obj=JSON.parse(await f.text());p=planIn(obj,today())}catch(e){}
+    if(!p)return toast('Este arquivo não é um plano do Manga.');SH={t:'imp',p,obj,start:today(),weeks:Math.min(52,Math.max(1,Math.round(+obj.semanas)||8))};drawImp()};i.click()}
 function drawImp(){const p=SH.p,ks=Object.keys(p.days).sort(),old=ks.reduce((a,k)=>a+peek(k).plan.length,0);
-  openSheet(`${shHead('Importar plano')}<p>${p.n} ${p.n>1?'itens':'item'} em ${ks.length} ${ks.length>1?'dias':'dia'}: ${ks.map(k=>relDate(k).toLowerCase()).join(', ')}.</p>${p.recs.length?`<p class="mut sm">Traz ${p.recs.length} ${p.recs.length>1?'receitas':'receita'} junto.</p>`:''}
-  ${old?`<p class="mut sm">Esses dias já têm ${old} ${old>1?'itens planejados':'item planejado'}.</p><button class="btn" data-a="impok" data-m="rep">Substituir o que está planejado</button><button class="btn ghost" data-a="impok" data-m="add">Somar ao que está planejado</button>`:`<button class="btn" data-a="impok" data-m="rep">Importar</button>`}<button class="btn ghost" data-a="close">Cancelar</button>`)}
-function openCopy(k){SH={t:'copy',k,to:Array.from({length:7},(_,i)=>addDays(today(),i)).filter(x=>x!==k)};drawCopy()}
-function drawCopy(){const all=Array.from({length:7},(_,i)=>addDays(today(),i)).filter(x=>x!==SH.k),n=SH.to.length;
+  const t=today(),mon=(()=>{let k=addDays(t,1);while(pkey(k).getDay()!==1)k=addDays(k,1);return k})(),ch=(k,l)=>`<button class="chip ${SH.start===k?'on':''}" data-a="impd" data-k="${k}">${l}</button>`;
+  openSheet(`${shHead('Importar plano')}<p>${p.n} ${p.n>1?'itens':'item'} em ${ks.length} ${ks.length>1?'dias':'dia'}.</p>
+  <label class="f">Quando o plano começa?<input class="inp" type="date" id="imp-d" min="${t}" value="${SH.start}"></label><div class="chips">${ch(t,'Hoje')}${ch(addDays(t,1),'Amanhã')}${mon!==addDays(t,1)?ch(mon,'Próxima segunda'):''}</div>
+  <p class="mut sm">${SH.start>t?`Começa ${shortDay(SH.start)}. Até lá, o Manga mostra o que comprar e o que cozinhar.`:'Vale a partir de hoje.'}</p>${p.recs.length?`<p class="mut sm">Traz ${p.recs.length} ${p.recs.length>1?'receitas':'receita'} junto.</p>`:''}${p.out&&p.out.length?`<div class="note"><span><b>${p.out.length} ${p.out.length>1?'coisas ficaram':'coisa ficou'} de fora:</b> ${esc([...new Set(p.out)].slice(0,6).join('; '))}${new Set(p.out).size>6?'…':''}. Confira o arquivo antes de importar.</span></div>`:''}
+  <div><div class="f">Por quanto tempo?</div><div class="chips" style="margin-top:6px">${WKS.map(w=>`<button class="chip ${SH.weeks===w?'on':''}" data-a="impw" data-w="${w}">${w} semanas</button>`).join('')}</div></div>
+  <p class="mut sm">A semana do arquivo se repete até ${shortDay(addDays(SH.start,7*SH.weeks-1))}.${S.kit.plano&&S.kit.plano.sem||planStats().np?' Substitui o plano atual.':''}</p><button class="btn" data-a="impok">Importar</button><button class="btn ghost" data-a="close">Cancelar</button>`)}
+function openCopy(k){SH={t:'copy',k,to:Array.from({length:7},(_,i)=>addDays(P0(),i)).filter(x=>x!==k)};drawCopy()}
+function drawCopy(){const all=Array.from({length:7},(_,i)=>addDays(P0(),i)).filter(x=>x!==SH.k),n=SH.to.length;
   openSheet(`${shHead('Repetir o dia')}<p class="mut sm">Copia o plano de ${relDate(SH.k).toLowerCase()} para os dias marcados. O que já estiver planejado neles é substituído.</p><div>${all.map(x=>{const on=SH.to.includes(x);return `<button class="ck ${on?'done':''}" data-a="cdtog" data-k="${x}" role="checkbox" aria-checked="${on}"><i>${on?'✓':''}</i><span class="nm" style="text-decoration:none;color:var(--ink)">${relDate(x)}${peek(x).plan.length?`<small class="mut" style="display:block">já tem ${peek(x).plan.length} ${peek(x).plan.length>1?'itens':'item'}</small>`:''}</span></button>`}).join('')}</div>
   <button class="btn" data-a="cdok" ${n?'':'disabled'}>Copiar para ${n} ${n===1?'dia':'dias'}</button>`)}
 function drawPlanMore(){SH={t:'plmore'};const has=planStats().np>0;
-  openSheet(`${shHead('Plano')}<p class="mut sm">O arquivo guarda as refeições dos próximos 7 dias por dia da semana. Serve para guardar um plano de que você gostou, trocar de aparelho ou enviar a alguém.</p>
-  <button class="btn" data-a="plexport" ${has?'':'disabled'}>Exportar arquivo</button><button class="btn ghost" data-a="pltext" ${has?'':'disabled'}>Copiar como texto</button><button class="btn ghost" data-a="plimport">Importar arquivo</button>${has?`<button class="link" data-a="plclear" style="align-self:center;padding:8px">Limpar o plano dos próximos 7 dias</button>`:''}`)}
+  openSheet(`${shHead('Plano')}<p class="mut sm">O arquivo guarda a semana do plano, por dia da semana, e a duração. Serve para guardar um plano, trocar de aparelho, enviar a alguém ou receber um plano pronto. Ao importar, você escolhe a data de início.</p>
+  <button class="btn" data-a="plexport" ${has?'':'disabled'}>Exportar arquivo</button><button class="btn ghost" data-a="pltext" ${has?'':'disabled'}>Copiar como texto</button><button class="btn ghost" data-a="plimport">Importar arquivo</button><button class="link" data-a="pltemplate" style="align-self:center;padding:8px">Baixar um arquivo de modelo</button>${has&&S.kit.plano&&S.kit.plano.sem?`<button class="btn ghost" data-a="plresem">Usar esta semana nas próximas</button><p class="xs mut">Mudanças feitas num dia valem só para aquele dia. Este botão faz a semana que está na tela valer até o fim do plano.</p>`:''}${has?`<button class="link" data-a="plclear" style="align-self:center;padding:8px">Limpar o plano</button>`:''}`)}
 
 /* cozinha */
 const stockOf=rid=>(S.kit.stock||[]).filter(s=>s.rid===rid).reduce((a,s)=>a+s.left,0);
@@ -345,9 +399,12 @@ const dl=k=>k<=today()?'hoje':k===addDays(today(),1)?'amanhã':`${WDF[pkey(k).ge
 const slot=(k,days)=>{for(let x=k;x>=today();x=addDays(x,-1))if(days.includes(pkey(x).getDay()))return x;return today()};
 /* Do plano de refeições (o que comer) sai: quando, o que e quanto cozinhar; quando, o que e quanto comprar.
    Cada receita é marcada para o último dia de cozinha antes de ser comida; cada ingrediente, para a última ida ao mercado antes de ser usado. Porção comida 4 dias ou mais depois de pronta vai para o freezer. */
-function schedule(){const rt=RT(),have={},lots=[],loose=[];
+/* Período coberto por uma ida ao mercado, em dias (7, 14 ou 28). A cozinha segue semanal. */
+const BUYN=[[7,'1 semana'],[14,'2 semanas'],[28,'4 semanas']];
+const buyN=()=>{const n=+(S.kit.rt&&S.kit.rt.buy);return BUYN.some(x=>x[0]===n)?n:7};
+function schedule(){const rt=RT(),have={},lots=[],loose=[],p0=P0(),N=buyN();
   (S.kit.stock||[]).forEach(x=>have[x.rid]=(have[x.rid]||0)+x.left);
-  for(let i=0;i<7;i++){const k=addDays(today(),i);(peek(k).plan||[]).forEach(e=>{
+  for(let k=today(),end=addDays(p0,N-1);k<=end;k=addDays(k,1)){(peek(k).plan||[]).forEach(e=>{
     if(!e.rid){if(e.fn&&e.g)loose.push({n:e.fn,g:e.g,k});return}
     const r=recById(e.rid);if(!r)return;let need=e.pn||1;
     const h=Math.min(have[e.rid]||0,need);have[e.rid]=(have[e.rid]||0)-h;need-=h;
@@ -355,10 +412,13 @@ function schedule(){const rt=RT(),have={},lots=[],loose=[];
       if(!lot){lot={r,k:slot(k,rt.cook),left:r.y,eat:0,frz:0};lots.push(lot)}
       const u=Math.min(lot.left,need);lot.left-=u;need-=u;lot.eat+=u;if(dayDiff(lot.k,k)>=4)lot.frz+=u}})}
   const m={};lots.forEach(l=>{const id=l.k+'|'+l.r.id,x=m[id]||(m[id]={k:l.k,r:l.r,batches:0,eat:0,frz:0,left:0});x.batches++;x.eat+=l.eat;x.frz+=l.frz;x.left+=l.left});
-  const cook=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy={};
-  const add=(n,g,k)=>{const w=slot(k,rt.shop),id=w+'|'+n;(buy[id]||(buy[id]={n,g:0,w})).g+=g};
-  cook.forEach(c=>c.r.ing.forEach(([n,g])=>add(n,g*c.batches,c.k)));loose.forEach(l=>add(l.n,l.g,l.k));
-  return {cook,buy:Object.values(buy).sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)}}
+  const all=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy={},wkEnd=addDays(p0,6);
+  /* Uma ida ao mercado cobre o período inteiro: cai no dia de mercado anterior à primeira necessidade. */
+  const first=[...all.map(c=>c.k),...loose.map(l=>l.k)].sort()[0],w=first?slot(first,rt.shop):today();
+  const add=(n,g)=>{(buy[n]||(buy[n]={n,g:0,w})).g+=g};
+  all.forEach(c=>c.r.ing.forEach(([n,g])=>add(n,g*c.batches)));loose.forEach(l=>add(l.n,l.g));
+  const cook=all.filter(c=>c.k<=wkEnd);
+  return {cook,days:N,buy:Object.values(buy).sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)}}
 const toCook=()=>schedule().cook;
 /* avisos: o app grava uma agenda dos próximos 7 dias; a função de notificações lê esse documento para saber o que avisar */
 const AVN=[['meal','Hora de cada refeição','o que e quanto comer, no horário'],['day','Resumo da manhã','mercado, cozinha e porções do dia'],['thaw','Descongelar','na noite anterior à refeição'],['exp','Validade','porção na geladeira perto dos 4 dias'],['log','Faltou registrar','à noite, se houver refeição sem registro'],['plan','Planejar a semana','na véspera do dia de mercado']];
@@ -382,9 +442,9 @@ const shelf=s=>{const lim=s.loc==='frz'?90:4,left=lim-dayDiff(s.made,today());re
 const fold=(key,label,body)=>`<button class="fold" data-a="tg" data-k="${key}" aria-expanded="${!!OPEN[key]}"><span>${label}</span><span class="mut" aria-hidden="true">${OPEN[key]?'−':'+'}</span></button>${OPEN[key]?body():''}`;
 function vCozinha(){const cook=toCook(),st=(S.kit.stock||[]).filter(s=>s.left>0),rt=RT();
   return `<h1 class="h1">Cozinha</h1>
-  <section class="card"><h2>Para cozinhar</h2>${cook.length?cook.map(c=>`<div class="it" style="border-top:1px solid var(--bd)"><span class="nm"><span class="tag ${c.k<=today()?'car':'ok'}">${dl(c.k)}</span> ${esc(c.r.name)}<small>${c.r.y*c.batches} porções${c.batches>1?` (${c.batches} receitas)`:''}${c.frz?` · ${nf(c.frz,1)} para o freezer`:''}</small>${OPEN.ing?`<small>${c.r.ing.map(([n,g])=>`${esc(buyName(n))} ${nf(g*c.batches)} g`).join(' · ')}</small>`:''}</span><button class="btn sm" data-a="cook" data-id="${c.r.id}" data-n="${c.batches}">Cozinhei</button></div>`).join('')+`<button class="link" data-a="tg" data-k="ing" style="align-self:flex-start">${OPEN.ing?'Ocultar ingredientes':'Ver ingredientes'}</button>`:`<p class="mut sm">Nada para cozinhar agora. Aparece aqui o que o seu plano pedir.</p>`}</section>
+  <section class="card"><h2>Para cozinhar</h2>${cook.length?cook.map(c=>`<div class="it" style="border-top:1px solid var(--bd)"><span class="nm"><span class="tag ${c.k<=today()?'car':'ok'}">${dl(c.k)}</span> ${esc(c.r.name)}<small>${c.r.y*c.batches} ${c.r.y*c.batches>1?'porções':'porção'}${c.batches>1?` (${c.batches} receitas)`:''}${c.frz?` · ${nf(c.frz,1)} para o freezer`:''}</small>${OPEN.ing?`<small>${c.r.ing.map(([n,g])=>`${esc(buyName(n))} ${nf(g*c.batches)} g`).join(' · ')}</small>`:''}</span><button class="btn sm" data-a="cook" data-id="${c.r.id}" data-n="${c.batches}">Cozinhei</button></div>`).join('')+`<button class="link" data-a="tg" data-k="ing" style="align-self:flex-start">${OPEN.ing?'Ocultar ingredientes':'Ver ingredientes'}</button>`:`<p class="mut sm">Nada para cozinhar agora. Aparece aqui o que o seu plano pedir.</p>`}</section>
   <section class="card"><h2>Porções prontas</h2>${st.length?st.map(s=>{const [tx,cl]=shelf(s);return `<div class="it" style="border-top:1px solid var(--bd);flex-wrap:wrap"><span class="nm">${esc(s.name)}<small>${s.left} ${s.left>1?'porções':'porção'} · ${s.loc==='frz'?'freezer':'geladeira'} · <span class="tag ${cl}">${tx}</span></small></span><button class="btn sm" data-a="eat" data-id="${s.id}">Comer</button>${OPEN.stk?`<div class="row" style="width:100%"><button class="btn sm ghost" data-a="loc" data-id="${s.id}">Mover para ${s.loc==='frz'?'a geladeira':'o freezer'}</button><button class="btn sm ghost" data-a="dec" data-id="${s.id}">Tirar 1 porção</button></div>`:''}</div>`}).join('')+`<button class="link" data-a="tg" data-k="stk" style="align-self:flex-start">${OPEN.stk?'Pronto':'Ajustar porções'}</button>`:`<p class="mut sm">Ao marcar “Cozinhei”, as porções aparecem aqui com o prazo (4 dias na geladeira, 3 meses no freezer).</p>`}</section>
-  <section class="card">${fold('recs',`Receitas (${recipes().length})`,()=>recipes().map(r=>{const it=recItem(r),n=nut(it,it.m[0][1]);return `<div class="it" style="border-top:1px solid var(--bd)"><span class="nm">${esc(r.name)}<small>rende ${r.y} porções · ${nf(n.kcal)} kcal cada</small></span>${r.custom?`<button class="link" data-a="delrec" data-id="${r.id}">Excluir</button>`:''}<button class="btn sm ghost" data-a="cook" data-id="${r.id}" data-n="1">Cozinhei</button></div>`}).join('')+`<button class="btn sm ghost" data-a="newrec" style="align-self:flex-start">Nova receita</button>`)}</section>
+  <section class="card">${fold('recs',`Receitas (${recipes().length})`,()=>recipes().map(r=>{const it=recItem(r),n=nut(it,it.m[0][1]);return `<div class="it" style="border-top:1px solid var(--bd)"><span class="nm">${esc(r.name)}<small>rende ${r.y} ${r.y>1?'porções':'porção'} · ${nf(n.kcal)} kcal cada</small></span>${r.custom?`<button class="link" data-a="delrec" data-id="${r.id}">Excluir</button>`:''}<button class="btn sm ghost" data-a="cook" data-id="${r.id}" data-n="1">Cozinhei</button></div>`}).join('')+`<button class="btn sm ghost" data-a="newrec" style="align-self:flex-start">Nova receita</button>`)}</section>
   ${(S.kit.products||[]).length?`<section class="card">${fold('prods',`Meus produtos (${S.kit.products.length})`,()=>`<p class="mut sm">Lidos pelo código de barras ou cadastrados pelo rótulo. Aparecem na busca.</p>`+S.kit.products.map(p=>`<div class="it" style="border-top:1px solid var(--bd)"><span class="nm">${esc(p.name)}<small>${nf(p.k)} kcal por 100${p.ean?' · código '+esc(p.ean):''}</small></span><button class="link" data-a="delprod" data-id="${p.id}">Excluir</button></div>`).join(''))}</section>`:''}
   <section class="card">${fold('ckd',`Dias de cozinhar: ${rt.cook.slice().sort().map(i=>WD[i]).join(', ')}`,()=>`<p class="mut sm">O plano marca cada receita para o último dia de cozinha antes de ela ser comida.</p>${rtChips('cook')}`)}</section>`}
 
@@ -395,6 +455,7 @@ function vCompras(){const its=S.shop.items||[],done=its.filter(i=>i.done).length
     return `<h2 class="j" style="font-size:18px;font-weight:600;margin-top:6px">${w?'Comprar '+dl(w):'Outros itens'}<span class="mut sm" style="font-family:var(--ui);font-weight:400"> · ${sub.length} ${sub.length>1?'itens':'item'}</span></h2>`+Object.keys(CAT).map(c=>{const g=sub.filter(i=>i.cat===c).sort((a,b)=>a.done-b.done);return g.length?`<section class="card" style="gap:0;padding:10px 16px"><h3 style="font-size:16px;font-weight:600;padding:6px 0">${CAT[c]}</h3>${g.map(i=>`<button class="ck ${i.done?'done':''}" data-a="ck" data-id="${i.id}" role="checkbox" aria-checked="${i.done}"><i>${i.done?'✓':''}</i><span class="nm">${esc(i.name)}</span><span class="num mut sm">${esc(i.qty||'')}</span></button>`).join('')}</section>`:''}).join('')}).join('');
   return `<h1 class="h1">Compras</h1>
   <section class="card">${its.length?`<div class="row between"><div class="num" style="font:600 22px var(--disp)">${done} de ${its.length} no carrinho</div><div class="bar grow" style="max-width:120px"><i style="width:${done/its.length*100}%;background:var(--ok)"></i></div></div>`:`<p class="mut sm">Lista vazia. Puxe do plano ou inclua itens à mão.</p>`}
+  <div><div class="sm mut">Comprar para</div><div class="chips" style="margin-top:6px;flex-wrap:wrap;overflow:visible">${BUYN.map(x=>`<button class="chip ${buyN()===x[0]?'on':''}" data-a="buyn" data-n="${x[0]}">${x[1]}</button>`).join('')}</div></div>
   <div class="row wrap"><button class="btn sm" data-a="genshop">Puxar do plano</button>${done?`<button class="btn sm ghost" data-a="clearshop">Tirar os ${done} comprados</button>`:''}</div>
   <form class="row" data-f="shopadd"><input class="inp grow" id="shop-new" placeholder="Adicionar item à mão" autocomplete="off" aria-label="Novo item da lista"><button class="btn ghost" type="submit">Incluir</button></form></section>
   ${groups}
@@ -534,7 +595,7 @@ async function gotEAN(raw){const A=SH,ai=A.ai,e=String(raw||'').replace(/\D/g,''
   ai.err='';ai.busy=true;drawAddBody();let p=null;try{p=await lookupEAN(e)}catch(x){ai.busy=false;if(SH!==A)return;ai.err='Sem conexão para buscar o produto. Você pode cadastrar pelo rótulo.';ai.ean=e;return drawAddBody()}
   if(SH!==A)return;ai.busy=false;ai.prod=p?{...p,src:'off'}:{ean:e,name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0};drawAddBody()}
 function openCook(rid,n){const r=recById(rid);if(!r)return;leaveExample();SH={t:'cook',rid,n:Math.max(1,+n||1),loc:'gel'};drawCook()}
-function drawCook(){const r=recById(SH.rid);openSheet(`${shHead('Cozinhei')}<p>${esc(r.name)}</p><div class="row between"><span class="mut">Quantas receitas</span><div class="row"><button class="plus" data-a="cookn" data-d="-1" aria-label="Menos">−</button><b class="num" style="font-size:22px;width:28px;text-align:center">${SH.n}</b><button class="plus" data-a="cookn" data-d="1" aria-label="Mais">+</button></div></div><p class="mut sm">Entram ${r.y*SH.n} porções em “Porções prontas”.</p><div class="chips"><button class="chip ${SH.loc==='gel'?'on':''}" data-a="cookloc" data-l="gel">Geladeira · 4 dias</button><button class="chip ${SH.loc==='frz'?'on':''}" data-a="cookloc" data-l="frz">Freezer · 3 meses</button></div><button class="btn" data-a="cookok">Guardar porções</button>`)}
+function drawCook(){const r=recById(SH.rid);openSheet(`${shHead('Cozinhei')}<p>${esc(r.name)}</p><div class="row between"><span class="mut">Quantas receitas</span><div class="row"><button class="plus" data-a="cookn" data-d="-1" aria-label="Menos">−</button><b class="num" style="font-size:22px;width:28px;text-align:center">${SH.n}</b><button class="plus" data-a="cookn" data-d="1" aria-label="Mais">+</button></div></div><p class="mut sm">${r.y*SH.n>1?'Entram':'Entra'} ${r.y*SH.n} ${r.y*SH.n>1?'porções':'porção'} em “Porções prontas”.</p><div class="chips"><button class="chip ${SH.loc==='gel'?'on':''}" data-a="cookloc" data-l="gel">Geladeira · 4 dias</button><button class="chip ${SH.loc==='frz'?'on':''}" data-a="cookloc" data-l="frz">Freezer · 3 meses</button></div><button class="btn" data-a="cookok">Guardar porções</button>`)}
 /* refeições do dia: nome, horário, quantas quiser */
 function openMeals(){SH={t:'meals',list:MEALS.map(m=>({id:m[0],name:m[1],time:m[3]}))};drawMeals()}
 function drawMeals(){const L=SH.list;openSheet(`${shHead('Refeições')}<p class="mut sm">Crie quantas quiser, com o nome que fizer sentido para você. O horário é opcional: com ele o app sabe qual refeição sugerir e, mais adiante, quando avisar.</p>
@@ -581,9 +642,15 @@ const ACT={
  plmore:()=>drawPlanMore(),plimport:()=>pickPlanFile(),
  plexport:()=>{download(`manga-plano-${today()}.json`,JSON.stringify(planOut(),null,1),'application/json');toast('Plano exportado')},
  pltext:async()=>{const t=planText();try{await navigator.clipboard.writeText(t);toast('Plano copiado como texto')}catch(e){download(`manga-plano-${today()}.txt`,t,'text/plain')}},
- impok:d=>{const p=SH.p,ids=[];leaveExample();if(p.recs.length){S.kit.recipes=S.kit.recipes||[];p.recs.forEach(r=>{if(!recById(r.id))S.kit.recipes.push(r)});ids.push('kitchen')}
-   Object.entries(p.days).forEach(([k,es])=>{const dd=day(k);dd.plan=(d.m==='add'?dd.plan:[]).concat(es);ids.push('d-'+k)});save(...ids);toast(`${p.n} ${p.n>1?'itens':'item'} no plano`);closeSheet();go('semana')},
- plclear:d=>{if(S.example)return toast(EXMSG);if(!d.sure){const b=$('[data-a="plclear"]');b.dataset.sure='1';b.textContent='Toque de novo para limpar';return}const ids=[];for(let i=0;i<7;i++){const k=addDays(today(),i);if(peek(k).plan.length){day(k).plan=[];ids.push('d-'+k)}}save(...ids);toast('Plano limpo');closeSheet()},
+ plstart:()=>openStart(),prepcook:()=>openPrepCook(),prepdone:()=>{S.kit.plano.cooked=!S.kit.plano.cooked;save('kitchen');closeSheet()},psw:d=>{SH.d=$('#ps-d').value||SH.d;SH.weeks=+d.w;drawStart()},plstartok:()=>{const v=$('#ps-d').value,t=today();if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||v<t)return toast('Escolha uma data de hoje em diante.');const sem=S.kit.plano&&S.kit.plano.sem?S.kit.plano.sem:semFromWindow();if(!Object.keys(sem).length)return toast('Monte ao menos um dia do plano antes.');planSet(v,SH.weeks,sem);closeSheet();toast(v>t?'Início marcado: '+dl(v):`Plano de ${SH.weeks} semanas a partir de hoje`)},
+ pltemplate:()=>download('manga-plano-modelo.json',JSON.stringify(PLAN_TEMPLATE(),null,1),'application/json'),
+ impd:d=>{SH.start=d.k;SH.p=planIn(SH.obj,SH.start);drawImp()},
+ impw:d=>{SH.weeks=+d.w;drawImp()},
+ impok:()=>{const p=SH.p,sem={};leaveExample();if(p.recs.length){S.kit.recipes=S.kit.recipes||[];p.recs.forEach(r=>{if(!recById(r.id))S.kit.recipes.push(r)})}
+   Object.entries(p.days).forEach(([k,es])=>{sem[pkey(k).getDay()]=es});planSet(SH.start,SH.weeks,sem);toast(`Plano de ${SH.weeks} semanas importado`);closeSheet();go('semana')},
+ plclear:d=>{if(S.example)return toast(EXMSG);if(!d.sure){const b=$('[data-a="plclear"]');b.dataset.sure='1';b.textContent='Toque de novo para limpar';return}const ids=planWipe();delete S.kit.plano;save('kitchen',...ids);toast('Plano limpo');closeSheet()},
+ plresem:()=>{planSet(P0(),planWeeks(),semFromWindow(),true);toast('Esta semana agora vale para as próximas');closeSheet()},
+ plrenew:()=>{const p=S.kit.plano;planSet(today(),8,p.sem);toast('Plano renovado por 8 semanas');render()},
  lastweek:()=>{if(S.example)return toast(EXMSG);const ids=[];for(let i=0;i<7;i++){const k=addDays(today(),i),src=peek(addDays(k,-7)).entries;if(src.length){day(k).plan=src.map(e=>({...clone(e),id:uid()}));ids.push('d-'+k)}}save(...ids);toast('Semana passada copiada para o plano');render()},
  repcsv:()=>download(`manga-relatorio-${today()}.csv`,reportCSV(S.per||7),'text/csv'),
  backup:()=>download(`manga-copia-${today()}.json`,JSON.stringify({app:'manga',tipo:'copia',criado:new Date().toISOString(),profile:S.profile,days:S.days,weights:S.weights,kit:S.kit,shop:S.shop},null,1),'application/json'),
@@ -622,7 +689,8 @@ const ACT={
  recsave:()=>{recSync();if(!SH.name.trim()||!SH.ing.length)return toast('Dê um nome e inclua ao menos um ingrediente.');(S.kit.recipes=S.kit.recipes||[]).push({id:'u-'+uid(),name:SH.name.trim().slice(0,80),y:SH.y,ing:SH.ing.filter(x=>x[1]>0),custom:1});save('kitchen');toast('Receita salva');closeSheet()},
  delrec:d=>{S.kit.recipes=S.kit.recipes.filter(r=>r.id!==d.id);save('kitchen');render()},
  delprod:d=>{S.kit.products=S.kit.products.filter(p=>p.id!==d.id);save('kitchen');render()},
- genshop:()=>{leaveExample();const gen=genShopItems(),its=S.shop.items||[];S.shop.items=its.filter(i=>i.src!=='plano'||i.done).concat(gen.filter(g=>!its.some(i=>i.done&&i.src==='plano'&&i.name===g.name&&i.when===g.when)));save('shop');toast(gen.length?`${gen.length} itens do plano na lista`:'O plano da semana não pede compras agora');go('compras')},
+ buyn:d=>{const rt=RT();rt.buy=+d.n;S.kit.rt=rt;save('kitchen');if((S.shop.items||[]).some(i=>i.src==='plano'))return ACT.genshop();render()},
+ genshop:()=>{leaveExample();const gen=genShopItems(),its=S.shop.items||[];S.shop.items=its.filter(i=>i.src!=='plano'||i.done).concat(gen.filter(g=>!its.some(i=>i.done&&i.src==='plano'&&i.name===g.name&&i.when===g.when)));save('shop');toast(gen.length?`${gen.length} itens do plano para ${BUYN.find(x=>x[0]===buyN())[1]}`:'O plano não pede compras neste período');go('compras')},
  ck:d=>{if(S.example){const i=S.shop.items.find(x=>x.id===d.id);i.done=!i.done;return render()}const i=S.shop.items.find(x=>x.id===d.id);i.done=!i.done;save('shop');render()},
  clearshop:()=>{leaveExample();S.shop.items=(S.shop.items||[]).filter(i=>!i.done);save('shop');render()},
  usetdee:d=>{const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal:0},S.profile||{});p.tdee=+d.n;p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas recalculadas com o gasto estimado');render()},
@@ -635,7 +703,7 @@ document.addEventListener('input',ev=>{const t=ev.target;
   if(t.id==='b-in'){const st=BSTEPS[SH.i];if(!/^\d{0,3}([.,]\d{0,2})?$/.test(t.value)){t.value=SH.a[st.key]||'';return}SH.a[st.key]=t.value;const has=bval(t.value,st)!=null;$('#b-next').textContent=has?'Próxima':'Pular';const sm=$('#b-same');if(sm)sm.hidden=has;return}
   if(t.id==='q'){SH.q=t.value;drawRes()}else if(t.id==='qty'){SH.qty=num(t.value);pv()}else if(t.id==='ed-g')edPv()
   else if(t.id==='rc-q'){SH.q=t.value;drawRecRes()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
-document.addEventListener('change',async ev=>{const t=ev.target;if(t.dataset.bp&&SH?.t==='corpo'){const f=t.files[0];t.value='';if(!f)return;const k=t.dataset.bp;if(SH.shots[k])URL.revokeObjectURL(SH.shots[k].url);SH.shots[k]={file:f,url:URL.createObjectURL(f)};return drawCorpo()}if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
+document.addEventListener('change',async ev=>{const t=ev.target;if(t.id==='ps-d'&&SH?.t==='pstart'){if(/^\d{4}-\d{2}-\d{2}$/.test(t.value)&&t.value>=today())SH.d=t.value;return drawStart()}if(t.id==='imp-d'&&SH?.t==='imp'){const v=/^\d{4}-\d{2}-\d{2}$/.test(t.value)&&t.value>=today()?t.value:today();return ACT.impd({k:v})}if(t.dataset.bp&&SH?.t==='corpo'){const f=t.files[0];t.value='';if(!f)return;const k=t.dataset.bp;if(SH.shots[k])URL.revokeObjectURL(SH.shots[k].url);SH.shots[k]={file:f,url:URL.createObjectURL(f)};return drawCorpo()}if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
 document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.dataset.f;
   if(f==='ean')return gotEAN($('#ean-in').value);
   if(f==='bnext')return ACT.bnext();
