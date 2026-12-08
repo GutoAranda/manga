@@ -247,7 +247,17 @@ const IC={
  compras:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 11H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
  voce:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19l5-6 4 3 7-9"/><path d="M15 7h5v5"/></svg>',
+ user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.7"/><path d="M4.5 20c1.2-3.6 4-5.4 7.5-5.4s6.3 1.8 7.5 5.4"/></svg>',
+ back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'};
+
+let ME='';
+const topbar=t=>`<header class="top">${t?`<h1 class="h1">${t}</h1>`:`<div class="brand">${LOGO}Manga</div>`}<div class="row" style="gap:8px"><button class="ico" data-a="scan" aria-label="Ler código de barras">${IC.code}</button><button class="ico" data-a="go" data-v="ajustes" aria-label="Perfil e ajustes">${IC.user}</button></div></header>`;
+const shortName=n=>String(n).replace(/\s*\(.*?\)\s*/g,' ').split(',')[0].trim();
+/* tema: automático (segue o aparelho), claro ou escuro */
+const themeGet=()=>{try{const t=localStorage.getItem('manga.theme');return t==='light'||t==='dark'?t:'auto'}catch(e){return 'auto'}};
+function themeApply(){const t=themeGet(),r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t);const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',dark?'#131716':'#FFF7E6'))}
+themeApply();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',themeApply);
 
 /* ---------- telas ---------- */
 function phrase(k){const t=totals(k),g=T(),n=peek(k).entries.length,r=g.kcal-t.kcal;
@@ -268,8 +278,8 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,is
   const ml=(l,col,v,tg)=>`<div><div class="row between sm"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l}</span><span class="mut" style="white-space:nowrap"><b class="num" style="color:var(--ink);font-size:15px">${nf(v)}</b> de ${nf(tg)} g</span></div><div class="bar" style="height:6px;margin-top:5px"><i style="width:${Math.min(100,v/tg*100)}%;background:var(${col})"></i></div></div>`;
   const bd=isT&&B.ok?bodyDue(B.view,B.photos,B.every,bodySnooze(),today()):null;
   const sc=isT?schedule():null,ck=sc?sc.cook.filter(c=>c.k<=k).length:0,nb=sc?sc.buy.filter(b=>b.w<=k).length:0;
-  return `<div class="row between"><div class="brand">${LOGO}Manga</div><button class="ico" data-a="scan" aria-label="Ler código de barras">${IC.code}</button></div>
-  ${S.example?`<div class="note"><span>Estes são dados de exemplo. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="voce" data-o="metas">Calcular as minhas</button></div>`:''}
+  return `${topbar()}
+  ${S.example?`<div class="note"><span>Estes são dados de exemplo. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="ajustes" data-o="metas">Calcular as minhas</button></div>`:''}
   ${bd&&bd.late?`<div class="note"><span><b>Hora de um novo registro de medidas e fotos.</b> ${bd.days==null?'Você ainda não fez nenhum registro.':`O último foi há ${bd.days} dias.`}</span><span class="row wrap"><button class="btn sm" data-a="corpo">Registrar agora</button><button class="btn sm ghost" data-a="bsnz">Lembrar em 3 dias</button></span></div>`:''}
   <div class="datebar"><button class="ico" data-a="date" data-k="${addDays(k,-1)}" aria-label="Dia anterior">‹</button><b>${isT?'Hoje, '+pkey(k).toLocaleDateString('pt-BR',{day:'numeric',month:'long'}):longDate(k)}</b><button class="ico" data-a="date" data-k="${addDays(k,1)}" aria-label="Próximo dia">›</button></div>
   ${isT?prepCard():''}
@@ -302,10 +312,10 @@ function vSemana(){const t0=P0(),g=T(),sc=schedule(),ps=planStats();
     <div class="row wrap"><button class="btn sm" data-a="genshop" ${sc.buy.length?'':'disabled'}>Montar lista de compras</button><button class="btn sm ghost" data-a="plmore">Exportar ou importar</button><button class="btn sm ghost" data-a="plstart">${S.kit.plano&&S.kit.plano.sem?'Início e duração':'Definir início e duração'}</button></div></section>`;
   const days=Array.from({length:7},(_,i)=>{const k=addDays(t0,i),d=peek(k),tot=totals(k,'plan').kcal+totals(k).kcal;
     const rows=MEALS.map(([id,,short])=>{const es=d.entries.filter(e=>mOf(e)===id),pl=d.plan.filter(e=>mOf(e)===id);if(!es.length&&!pl.length)return '';
-      return `<div class="pm"><span class="ml">${esc(short)}</span><div class="its">${es.map(e=>`<span class="pchip done">${esc(e.name)}</span>`).join('')}${pl.map(e=>`<button class="pchip" data-a="pl" data-k="${k}" data-id="${e.id}">${esc(e.name)}</button>`).join('')}</div></div>`}).join('');
+      const kc=[...es,...pl].reduce((a,e)=>a+e.kcal,0);return `<button class="pm" data-a="pl" data-k="${k}" data-meal="${id}"><span class="ml">${esc(short)}</span><span class="its">${[...es.map(e=>'✓ '+esc(shortName(e.name))),...pl.map(e=>esc(shortName(e.name)))].join(' · ')}</span><span class="num xs mut">${nf(kc)}</span></button>`}).join('');
     return `<section class="card dayc"><div class="row between"><h3 style="font-size:18px;font-weight:600">${relDate(k)}</h3><span class="num sm mut">${tot?nf(tot)+' kcal':'livre'}</span></div>${rows}
     <div class="row wrap" style="padding-top:6px"><button class="btn sm ghost" data-a="plan" data-k="${k}">+ Adicionar</button>${d.plan.length?`<button class="btn sm ghost" data-a="copyday" data-k="${k}">Repetir em outros dias</button>`:''}</div></section>`}).join('');
-  return `<h1 class="h1">Plano</h1><p class="mut">Você monta uma semana e ela se repete pelo tempo do plano. O Manga diz o que cozinhar e comprar.</p>${prepCard()}${planOver()}${top}${days}`}
+  return `${topbar('Plano')}<p class="mut">Você monta uma semana e ela se repete pelo tempo do plano. O Manga diz o que cozinhar e comprar.</p>${prepCard()}${planOver()}${top}${days}`}
 /* ---------- preparação: do dia em que o plano é marcado até a data de início ---------- */
 const shortDay=k=>pkey(k).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
 /* Preparar é comprar e cozinhar. Dos alimentos soltos do plano, entram em "cozinhar" os que a TACO descreve já prontos. */
@@ -441,25 +451,25 @@ function genShopItems(){return schedule().buy.map(b=>{const f=findFood(b.n);if(!
 const shelf=s=>{const lim=s.loc==='frz'?90:4,left=lim-dayDiff(s.made,today());return left<0?['passou do prazo sugerido','pro']:left<=1?[left===0?'consumir hoje':'consumir até amanhã','car']:[`bom por mais ${left} dias`,'ok']};
 const fold=(key,label,body)=>`<button class="fold" data-a="tg" data-k="${key}" aria-expanded="${!!OPEN[key]}"><span>${label}</span><span class="mut" aria-hidden="true">${OPEN[key]?'−':'+'}</span></button>${OPEN[key]?body():''}`;
 function vCozinha(){const cook=toCook(),st=(S.kit.stock||[]).filter(s=>s.left>0),rt=RT();
-  return `<h1 class="h1">Cozinha</h1>
+  return `${topbar('Cozinha')}
   <section class="card"><h2>Para cozinhar</h2>${cook.length?cook.map(c=>`<div class="it" style="border-top:1px solid var(--bd)"><span class="nm"><span class="tag ${c.k<=today()?'car':'ok'}">${dl(c.k)}</span> ${esc(c.r.name)}<small>${c.r.y*c.batches} ${c.r.y*c.batches>1?'porções':'porção'}${c.batches>1?` (${c.batches} receitas)`:''}${c.frz?` · ${nf(c.frz,1)} para o freezer`:''}</small>${OPEN.ing?`<small>${c.r.ing.map(([n,g])=>`${esc(buyName(n))} ${nf(g*c.batches)} g`).join(' · ')}</small>`:''}</span><button class="btn sm" data-a="cook" data-id="${c.r.id}" data-n="${c.batches}">Cozinhei</button></div>`).join('')+`<button class="link" data-a="tg" data-k="ing" style="align-self:flex-start">${OPEN.ing?'Ocultar ingredientes':'Ver ingredientes'}</button>`:`<p class="mut sm">Nada para cozinhar agora. Aparece aqui o que o seu plano pedir.</p>`}</section>
   <section class="card"><h2>Porções prontas</h2>${st.length?st.map(s=>{const [tx,cl]=shelf(s);return `<div class="it" style="border-top:1px solid var(--bd);flex-wrap:wrap"><span class="nm">${esc(s.name)}<small>${s.left} ${s.left>1?'porções':'porção'} · ${s.loc==='frz'?'freezer':'geladeira'} · <span class="tag ${cl}">${tx}</span></small></span><button class="btn sm" data-a="eat" data-id="${s.id}">Comer</button>${OPEN.stk?`<div class="row" style="width:100%"><button class="btn sm ghost" data-a="loc" data-id="${s.id}">Mover para ${s.loc==='frz'?'a geladeira':'o freezer'}</button><button class="btn sm ghost" data-a="dec" data-id="${s.id}">Tirar 1 porção</button></div>`:''}</div>`}).join('')+`<button class="link" data-a="tg" data-k="stk" style="align-self:flex-start">${OPEN.stk?'Pronto':'Ajustar porções'}</button>`:`<p class="mut sm">Ao marcar “Cozinhei”, as porções aparecem aqui com o prazo (4 dias na geladeira, 3 meses no freezer).</p>`}</section>
   <section class="card">${fold('recs',`Receitas (${recipes().length})`,()=>recipes().map(r=>{const it=recItem(r),n=nut(it,it.m[0][1]);return `<div class="it" style="border-top:1px solid var(--bd)"><span class="nm">${esc(r.name)}<small>rende ${r.y} ${r.y>1?'porções':'porção'} · ${nf(n.kcal)} kcal cada</small></span>${r.custom?`<button class="link" data-a="delrec" data-id="${r.id}">Excluir</button>`:''}<button class="btn sm ghost" data-a="cook" data-id="${r.id}" data-n="1">Cozinhei</button></div>`}).join('')+`<button class="btn sm ghost" data-a="newrec" style="align-self:flex-start">Nova receita</button>`)}</section>
   ${(S.kit.products||[]).length?`<section class="card">${fold('prods',`Meus produtos (${S.kit.products.length})`,()=>`<p class="mut sm">Lidos pelo código de barras ou cadastrados pelo rótulo. Aparecem na busca.</p>`+S.kit.products.map(p=>`<div class="it" style="border-top:1px solid var(--bd)"><span class="nm">${esc(p.name)}<small>${nf(p.k)} kcal por 100${p.ean?' · código '+esc(p.ean):''}</small></span><button class="link" data-a="delprod" data-id="${p.id}">Excluir</button></div>`).join(''))}</section>`:''}
-  <section class="card">${fold('ckd',`Dias de cozinhar: ${rt.cook.slice().sort().map(i=>WD[i]).join(', ')}`,()=>`<p class="mut sm">O plano marca cada receita para o último dia de cozinha antes de ela ser comida.</p>${rtChips('cook')}`)}</section>`}
+  <button class="link" data-a="go" data-v="ajustes" data-o="ckd" style="align-self:flex-start">Dias de cozinhar: ${rt.cook.slice().sort().map(i=>WD[i]).join(', ')} · mudar</button>`}
 
 /* compras */
 function vCompras(){const its=S.shop.items||[],done=its.filter(i=>i.done).length,rt=RT();
   const ws=[...new Set(its.map(i=>i.when?(i.when<today()?today():i.when):''))].sort((a,b)=>!a?1:!b?-1:a<b?-1:1);
   const groups=ws.map(w=>{const sub=its.filter(i=>(i.when?(i.when<today()?today():i.when):'')===w);
     return `<h2 class="j" style="font-size:18px;font-weight:600;margin-top:6px">${w?'Comprar '+dl(w):'Outros itens'}<span class="mut sm" style="font-family:var(--ui);font-weight:400"> · ${sub.length} ${sub.length>1?'itens':'item'}</span></h2>`+Object.keys(CAT).map(c=>{const g=sub.filter(i=>i.cat===c).sort((a,b)=>a.done-b.done);return g.length?`<section class="card" style="gap:0;padding:10px 16px"><h3 style="font-size:16px;font-weight:600;padding:6px 0">${CAT[c]}</h3>${g.map(i=>`<button class="ck ${i.done?'done':''}" data-a="ck" data-id="${i.id}" role="checkbox" aria-checked="${i.done}"><i>${i.done?'✓':''}</i><span class="nm">${esc(i.name)}</span><span class="num mut sm">${esc(i.qty||'')}</span></button>`).join('')}</section>`:''}).join('')}).join('');
-  return `<h1 class="h1">Compras</h1>
+  return `${topbar('Compras')}
   <section class="card">${its.length?`<div class="row between"><div class="num" style="font:600 22px var(--disp)">${done} de ${its.length} no carrinho</div><div class="bar grow" style="max-width:120px"><i style="width:${done/its.length*100}%;background:var(--ok)"></i></div></div>`:`<p class="mut sm">Lista vazia. Puxe do plano ou inclua itens à mão.</p>`}
   <div><div class="sm mut">Comprar para</div><div class="chips" style="margin-top:6px;flex-wrap:wrap;overflow:visible">${BUYN.map(x=>`<button class="chip ${buyN()===x[0]?'on':''}" data-a="buyn" data-n="${x[0]}">${x[1]}</button>`).join('')}</div></div>
   <div class="row wrap"><button class="btn sm" data-a="genshop">Puxar do plano</button>${done?`<button class="btn sm ghost" data-a="clearshop">Tirar os ${done} comprados</button>`:''}</div>
   <form class="row" data-f="shopadd"><input class="inp grow" id="shop-new" placeholder="Adicionar item à mão" autocomplete="off" aria-label="Novo item da lista"><button class="btn ghost" type="submit">Incluir</button></form></section>
   ${groups}
-  <section class="card">${fold('shd',`Dias de mercado: ${rt.shop.slice().sort().map(i=>WD[i]).join(', ')}`,()=>`<p class="mut sm">Cada ingrediente entra na última ida ao mercado antes de ser usado.</p>${rtChips('shop')}`)}</section>`}
+  <button class="link" data-a="go" data-v="ajustes" data-o="shd" style="align-self:flex-start">Dias de mercado: ${rt.shop.slice().sort().map(i=>WD[i]).join(', ')} · mudar</button>`}
 
 /* você: metas e progresso */
 function calc(p){const bmr=10*p.w+6.25*p.h-5*p.age+(p.sex==='m'?5:-161),base=p.tdee||bmr*p.act,floor=p.sex==='m'?1500:1200;
@@ -496,11 +506,17 @@ function vVoce(){const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal
   const last=ks.at(-1),ago=ks.filter(k=>k>=addDays(today(),-14))[0];
   const o=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
   const dk=r.kcal-g.kcal,verd=!r.n?'Sem registros neste período.':!r.nk?'Ainda não há um dia completo registrado para tirar a média.':Math.abs(dk)<=g.kcal*.1?'Na média, você ficou dentro da meta de calorias.':dk<0?`Na média, ${nf(-dk)} kcal abaixo da meta.`:`Na média, ${nf(dk)} kcal acima da meta.`;
-  return `<h1 class="h1">Progresso</h1>
+  return `${topbar('Progresso')}
   <div class="chips" role="tablist" aria-label="Período">${[7,30].map(x=>`<button class="chip ${N===x?'on':''}" data-a="per" data-n="${x}">${x} dias</button>`).join('')}</div>
   <section class="card"><div class="prev p3"><div><b>${r.n}<span class="mut sm"> de ${N}</span></b><span>dias registrados</span></div><div><b>${r.nk?nf(r.kcal):'–'}</b><span>kcal por dia</span></div><div><b>${r.nk?nf(r.p):'–'}<span class="mut sm"> g</span></b><span>proteína por dia</span></div></div>
   <p class="sm">${verd}</p>${dayBars(r.ks)}</section>
-  ${corpoCard(last,ago,m)}
+  ${corpoCard(last,ago,m)}`}
+
+function vAjustes(){const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal:0},S.profile||{}),g=T(),N=S.per||7,rt=RT(),th=themeGet();
+  const o=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
+  return `<header class="top"><div class="row" style="gap:10px"><button class="ico" data-a="go" data-v="${S.prev||'hoje'}" aria-label="Voltar">${IC.back}</button><h1 class="h1">Ajustes</h1></div></header>
+  <section class="card"><div class="row" style="gap:12px"><div class="ava">${IC.user}</div><div class="grow"><b style="font:600 17px var(--disp);overflow-wrap:anywhere">${esc(ME||'Sua conta')}</b><div class="sm mut">${S.sync==='conta'?'Dados salvos na sua conta':'Dados neste aparelho; sobem quando houver conexão'}</div></div></div></section>
+  <section class="card"><h2>Aparência</h2><div class="seg">${[['auto','Automático'],['light','Claro'],['dark','Escuro']].map(([v,l])=>`<button class="${th===v?'on':''}" data-a="theme" data-v="${v}" aria-pressed="${th===v}">${l}</button>`).join('')}</div></section>
   <section class="card">${fold('metas',`Metas: ${nf(g.kcal)} kcal por dia`,()=>{const est=tdeeEst();return `<form data-f="goals" style="display:flex;flex-direction:column;gap:10px">
    <div class="grid2"><label class="f">Sexo<select class="inp" id="g-sex">${o('f','Feminino',p.sex)}${o('m','Masculino',p.sex)}</select></label><label class="f">Idade<input class="inp" id="g-age" inputmode="numeric" value="${p.age}"></label>
    <label class="f">Altura (cm)<input class="inp" id="g-h" inputmode="numeric" value="${p.h}"></label><label class="f">Peso (kg)<input class="inp" id="g-w" inputmode="decimal" value="${p.w}"></label></div>
@@ -509,22 +525,26 @@ function vVoce(){const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal
    <div id="g-out"></div><button class="btn" type="submit">Salvar metas</button></form>
    <p class="xs mut">Estimativas pela fórmula de Mifflin-St Jeor. Não substituem a orientação de nutricionista ou médico, principalmente com alguma condição de saúde.</p>
    ${est.tdee?`<div style="border-top:1px solid var(--bd);padding-top:10px"><p class="sm">Pelos seus registros e pelo peso, seu gasto real é de cerca de <b class="num">${nf(est.tdee)} kcal</b> por dia (${est.n} dias de registro).</p><button class="btn sm ghost" data-a="usetdee" data-n="${est.tdee}" style="margin-top:8px">Usar como base das metas</button></div>`:`<p class="xs mut">Com 10 dias de registro e 3 pesagens em 4 semanas, o app passa a estimar seu gasto real. Até aqui: ${est.n} dias e ${est.wn||0} pesagens.</p>`}`})}</section>
+  <section class="card"><button class="fold" data-a="meals"><span>Refeições e horários</span><span class="mut" aria-hidden="true">›</span></button></section>
+  <section class="card">${fold('ckd',`Dias de cozinhar: ${rt.cook.slice().sort().map(i=>WD[i]).join(', ')}`,()=>`<p class="mut sm">O plano marca cada receita para o último dia de cozinha antes de ela ser comida.</p>${rtChips('cook')}`)}</section>
+  <section class="card">${fold('shd',`Dias de mercado: ${rt.shop.slice().sort().map(i=>WD[i]).join(', ')}`,()=>`<p class="mut sm">Cada ingrediente entra na última ida ao mercado antes de ser usado.</p>${rtChips('shop')}`)}</section>
   <section class="card">${fold('avs','Avisos',()=>`<p class="mut sm">Escolha o que quer receber. Os avisos começam a chegar quando os horários das refeições forem definidos.</p><div>${AVN.map(([id,t,sub])=>`<button class="ck ${AV()[id]?'done':''}" data-a="av" data-id="${id}" role="switch" aria-checked="${AV()[id]}"><i>${AV()[id]?'✓':''}</i><span class="nm" style="text-decoration:none;color:var(--ink)">${t}<small style="display:block" class="mut">${sub}</small></span></button>`).join('')}</div>`)}</section>
   <section class="card">${fold('dados','Meus dados',()=>`<p class="sm mut">${S.sync==='conta'?'Salvos na sua conta, em área privada: só você lê, em qualquer aparelho.':'Guardados neste aparelho; sobem para a conta quando houver conexão.'} O código de barras lido é consultado no Open Food Facts. Descrições e fotos de refeição vão para o Claude só para identificar os alimentos.</p>
    <div class="row wrap"><button class="btn sm ghost" data-a="repcsv">Baixar relatório (${N} dias)</button><button class="btn sm ghost" data-a="backup">Baixar cópia de tudo</button></div>
-   <div class="row wrap"><button class="btn sm ghost" data-a="logout">Sair da conta</button><button class="btn sm ghost" data-a="wipe">Apagar todos os meus dados</button></div>`)}</section>`}
+   <div class="row wrap"><button class="btn sm ghost" data-a="wipe">Apagar todos os meus dados</button></div>`)}</section>
+  <button class="btn ghost" data-a="logout">Sair da conta</button>`}
 
 function readGoals(){return {sex:$('#g-sex').value,age:num($('#g-age').value),h:num($('#g-h').value),w:num($('#g-w').value),act:num($('#g-act').value),goal:num($('#g-goal').value),tdee:S.profile?.tdee||null}}
 function goalsOut(){const el=$('#g-out');if(!el)return;const p=readGoals();if(!(p.age>10&&p.h>100&&p.w>30)){el.innerHTML='<p class="sm mut">Preencha idade, altura e peso.</p>';return}const c=calc(p);
   el.innerHTML=`<div class="prev"><div><b>${nf(c.kcal)}</b><span>kcal</span></div><div><b>${c.p}</b><span>proteína g</span></div><div><b>${c.c}</b><span>carbo g</span></div><div><b>${c.f}</b><span>gordura g</span></div></div><p class="xs mut" style="margin-top:8px">Gasto de base: ${nf(c.base)} kcal${p.tdee?' (estimado pelos seus registros)':''} · fibra ${c.fib} g · água ${nf(c.water/1000,1)} L${c.floored?' · a meta foi mantida no mínimo seguro':''}</p>`}
 
 /* ---------- desenho geral ---------- */
-const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vVoce};
+const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vVoce,ajustes:vAjustes};
 function render(){syncMeals();$('#scroll').innerHTML=(VIEWS[S.view]||vHoje)();
-  $('#nav').innerHTML=[['hoje','Hoje'],['semana','Plano'],['+','Registrar'],['cozinha','Cozinha'],['compras','Compras'],['voce','Progresso']].map(([v,l])=>v==='+'?`<button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`:`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}${l}</button>`).join('');
-  if(S.view==='voce')goalsOut()}
-function go(v){S.view=VIEWS[v]?v:'hoje';if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0;window.scrollTo(0,0)}
-let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+  $('#nav').innerHTML=`<div class="tabs">${[['hoje','Hoje'],['semana','Plano'],['cozinha','Cozinha'],['compras','Compras'],['voce','Progresso']].map(([v,l])=>`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}<span>${l}</span></button>`).join('')}</div><button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`;
+  if(S.view==='ajustes')goalsOut()}
+function go(v){if(v==='ajustes'&&S.view!=='ajustes')S.prev=S.view;S.view=VIEWS[v]?v:'hoje';if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0;window.scrollTo(0,0)}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
 
 /* ---------- folhas ---------- */
 let SH=null;
@@ -532,14 +552,26 @@ function openSheet(html,full){const s=$('#sheet');s.innerHTML=`<div class="sh ${
 function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';SH=null;render()}
 const shHead=t=>`<div class="row between"><h2 class="j" style="font-size:22px;font-weight:600">${t}</h2><button class="ico" data-a="close" aria-label="Fechar">${IC.x}</button></div>`;
 
+function openEdit(id){const e=day(S.date).entries.find(x=>x.id===id);if(!e)return;SH={t:'edit',id,base:clone(e),meal:mOf(e)};drawEdit()}
+function drawEdit(){const A=SH,b=A.base,q=b.g||b.pn||1;
+  openSheet(`${shHead('Editar item')}<div class="sh-b"><div><h3 style="font-size:20px;font-weight:600">${esc(b.name)}</h3><p class="sm mut">${esc(b.por)}</p></div>
+  <div><div class="sm mut">${b.g?'Quantidade (g)':'Quantidade (porções)'}</div><div class="row" style="margin-top:6px"><button class="plus" data-a="edq" data-d="-1" aria-label="Menos">−</button><input class="inp num" id="ed-g" inputmode="decimal" value="${nf(A.q??q,2)}" style="text-align:center;font-size:22px" aria-label="Quantidade"><button class="plus" data-a="edq" data-d="1" aria-label="Mais">+</button></div></div>
+  <div class="prev" id="ed-pv"></div>
+  <div><div class="sm mut">Refeição</div><div class="chips" style="margin-top:6px">${MEALS.map(([id,,sh])=>`<button class="chip ${A.meal===id?'on':''}" data-a="edmeal" data-meal="${id}">${esc(sh)}</button>`).join('')}</div></div></div>
+  <button class="btn" data-a="edsave">Salvar</button><button class="btn ghost" data-a="eddel" style="color:var(--pro)">Excluir do dia</button>`);edPv()}
+function edPv(){const A=SH,b=A.base,q=b.g||b.pn||1,el=$('#ed-pv'),inp=$('#ed-g');if(!el||!inp)return;const v=num(inp.value),k=v>0?v/q:0;A.q=v;el.innerHTML=`<div><b>${nf(b.kcal*k)}</b><span>kcal</span></div><div><b>${nf(b.p*k,1)}</b><span>proteína</span></div><div><b>${nf(b.c*k,1)}</b><span>carbo</span></div><div><b>${nf(b.f*k,1)}</b><span>gordura</span></div>`}
+function openPl(k,meal){SH={t:'pl',k,meal};drawPl()}
+function drawPl(){const A=SH,d=peek(A.k),es=d.entries.filter(e=>mOf(e)===A.meal),pl=d.plan.filter(e=>mOf(e)===A.meal),can=A.k<=today();
+  openSheet(`${shHead(`${esc(mealName(A.meal))} · ${relDate(A.k)}`)}<div class="sh-b"><div class="res">${es.map(e=>`<div class="it"><span class="nm">${esc(e.name)}<small>comido · ${esc(e.por)}</small></span><span class="kc">${nf(e.kcal)}</span></div>`).join('')}${pl.map(e=>`<div class="it"><span class="nm">${esc(e.name)}<small>${esc(e.por)} · ${nf(e.kcal)} kcal</small></span>${can?`<button class="btn sm ghost" data-a="ate" data-k="${A.k}" data-id="${e.id}">Comi</button>`:''}<button class="ico" style="background:var(--sf2)" data-a="plrm" data-id="${e.id}" aria-label="Tirar ${esc(e.name)} do plano">${IC.x}</button></div>`).join('')}${!es.length&&!pl.length?'<p class="emp" style="border:0">Nada planejado nesta refeição.</p>':''}</div>${pl.length?'<p class="xs mut">Tirar um item vale só para este dia.</p>':''}</div><button class="btn" data-a="plan" data-k="${A.k}" data-meal="${A.meal}">+ Adicionar</button>`)}
+
 /* registrar / planejar */
 function openAdd(meal,mode,k){leaveExample();SH={t:'add',mode:mode||'log',date:k||(mode==='plan'?today():S.date),meal:meal||mealNow(),tab:'buscar',pick:null,ai:{},n:0};drawAdd()}
 function drawAdd(){const A=SH,plan=A.mode==='plan';
-  const tabs=[['buscar','Buscar'],...(plan?[]:[['codigo','Código de barras'],['texto','Descrever'],['foto','Foto do prato'],['rapido','Rápido']])];
+  const tabs=[['buscar','Buscar'],...(plan?[]:[['codigo','Código'],['texto','Texto'],['foto','Foto'],['rapido','Rápido']])];
   openSheet(`${shHead(plan?`Planejar · ${relDate(A.date)}`:`Registrar${A.date!==today()?' · '+relDate(A.date):''}`)}
   ${plan?'':(()=>{const es=peek(A.date).entries.filter(e=>mOf(e)===A.meal),k=es.reduce((a,e)=>a+e.kcal,0);return `<div class="row" style="gap:12px"><div><b style="font:600 17px var(--disp)">${es.length?`${es.length} ${es.length>1?'itens':'item'} nesta refeição`:'Nada nesta refeição ainda'}</b><div class="sm mut">${es.length?nf(k)+' kcal · ':''}${mealName(A.meal)}</div></div></div>`})()}
   <div class="chips" role="tablist" aria-label="Refeição">${MEALS.map(([id,,s])=>`<button class="chip ${A.meal===id?'on':''}" data-a="smeal" data-meal="${id}">${esc(s)}</button>`).join('')}</div>
-  ${tabs.length>1?`<div class="chips" role="tablist" aria-label="Como registrar">${tabs.map(([id,l])=>`<button class="chip ${A.tab===id?'on':''}" data-a="stab" data-tab="${id}">${l}</button>`).join('')}</div>`:''}
+  ${tabs.length>1?`<div class="seg" role="tablist" aria-label="Como registrar">${tabs.map(([id,l])=>`<button class="${A.tab===id?'on':''}" data-a="stab" data-tab="${id}">${l}</button>`).join('')}</div>`:''}
   <div class="sh-b" id="sh-b"></div>
   <button class="btn ghost" data-a="close">${A.n?`Concluir (${A.n} ${A.n>1?'itens':'item'})`:'Fechar'}</button>`,true);drawAddBody()}
 function drawAddBody(){const A=SH,b=$('#sh-b');
@@ -658,7 +690,7 @@ const ACT={
  fresh:()=>{leaveExample();render()},
  add:d=>openAdd(d.meal),plan:d=>openAdd(d.meal||'cafe','plan',d.k),
  smeal:d=>{SH.meal=d.meal;drawAdd()},stab:d=>{SH.tab=d.tab;SH.pick=null;SH.ai={};drawAdd()},
- scan:()=>{openAdd();SH.tab='codigo';drawAdd()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
+ scan:()=>{openAdd();SH.tab='codigo';drawAdd();ACT.scanlive()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
  newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async()=>{await supabase.auth.signOut();try{[LS,BLS,BQ,BSN].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()},
  pick:d=>{SH.pick=catalog().find(i=>i.n===d.n);SH.unit=null;drawAddBody()},unpick:()=>{SH.pick=null;drawAddBody()},
  unit:d=>{SH.unit=+d.i;SH.qty=U(SH.pick)[SH.unit][1]===1?100:1;drawAddBody()},
@@ -668,13 +700,18 @@ const ACT={
  eat:d=>eat(d.id,d.keep),
  ate:d=>{const k=d.k||S.date,dd=day(k),i=dd.plan.findIndex(x=>x.id===d.id);if(i<0)return;leaveExample();const e=dd.plan.splice(i,1)[0];dd.entries.push(e);const ids=['d-'+k];
    if(e.rid){const s=(S.kit.stock||[]).filter(x=>x.rid===e.rid&&x.left>0).sort((a,b)=>a.made<b.made?-1:1)[0];if(s){s.left--;S.kit.stock=S.kit.stock.filter(x=>x.left>0);ids.push('kitchen')}}
-   save(...ids);toast('Registrado');SH?closeSheet():render()},
+   save(...ids);toast('Registrado');SH&&SH.t==='pl'?drawPl():SH?closeSheet():render()},
  rep:d=>{leaveExample();const y=peek(addDays(S.date,-1)).entries.filter(e=>mOf(e)===d.meal);day(S.date).entries.push(...y.map(e=>({...clone(e),id:uid()})));saveDay(S.date);render()},
  edit:d=>{if(S.example){toast('Dados de exemplo. Toque em “Começar do zero” para usar de verdade.');return}openEdit(d.id)},
- edsave:()=>{const d=day(S.date),e=d.entries.find(x=>x.id===SH.id),b=SH.base;if(e&&b.g){const g=num($('#ed-g').value);if(g>0){const k=g/b.g;Object.assign(e,{g:Math.round(g),kcal:r1(b.kcal*k),p:r1(b.p*k),c:r1(b.c*k),f:r1(b.f*k),fib:r1(b.fib*k),na:Math.round(b.na*k)});if(/ g$/.test(e.por)||k!==1)e.por=`${Math.round(g)} g`;if(e.pn)e.pn=r1(e.pn*k)}}saveDay(S.date);closeSheet()},
+ edsave:()=>{const d=day(S.date),e=d.entries.find(x=>x.id===SH.id),b=SH.base,q=b.g||b.pn||1,v=num($('#ed-g').value);if(!e)return closeSheet();if(!(v>0))return toast('Informe a quantidade.');const k=v/q;
+   Object.assign(e,{kcal:r1(b.kcal*k),p:r1(b.p*k),c:r1(b.c*k),f:r1(b.f*k),fib:r1((b.fib||0)*k),na:Math.round((b.na||0)*k),meal:SH.meal});
+   if(k!==1){if(b.g){e.g=Math.round(v);e.por=`${Math.round(v)} g`;if(b.pn)e.pn=r1(b.pn*k)}else{e.pn=r1(v);e.por=`${nf(v,2)} ${v>1?'porções':'porção'}`}}
+   saveDay(S.date);toast('Item atualizado');closeSheet()},
+ edq:d=>{const st=SH.base.g?10:.5,v=Math.max(st,r1(num($('#ed-g').value)+st*d.d));$('#ed-g').value=nf(v,2);edPv()},edmeal:d=>{SH.q=num($('#ed-g').value);SH.meal=d.meal;drawEdit()},
+ theme:d=>{try{d.v==='auto'?localStorage.removeItem('manga.theme'):localStorage.setItem('manga.theme',d.v)}catch(e){}themeApply();render()},
  eddel:()=>{const d=day(S.date);d.entries=d.entries.filter(x=>x.id!==SH.id);saveDay(S.date);closeSheet()},
- pl:d=>{if(S.example){toast('Dados de exemplo. Toque em “Começar do zero” na tela Hoje.');return}openPl(d.k,d.id)},
- pldel:()=>{const d=day(SH.k);d.plan=d.plan.filter(x=>x.id!==SH.id);saveDay(SH.k);closeSheet()},
+ pl:d=>{if(S.example){toast('Dados de exemplo. Toque em “Começar do zero” na tela Hoje.');return}openPl(d.k,d.meal)},
+ plrm:d=>{const x=day(SH.k);x.plan=x.plan.filter(e=>e.id!==d.id);saveDay(SH.k);drawPl()},
  water:d=>{leaveExample();const x=day(S.date);x.water=Math.max(0,(x.water||0)+ +d.n);saveDay(S.date);render()},
  aireset:()=>{SH.ai={text:SH.ai.text};drawAddBody()},aitext:()=>runAI('text'),aiphoto:()=>runAI('photo'),aidel:d=>{SH.ai.items.splice(+d.i,1);drawAddBody()},
  aiadd:()=>{const n=SH.ai.items.length;SH.ai.items.forEach(e=>commit({...e}));SH.ai={};toast(`${n} ${n>1?'itens adicionados':'item adicionado'}`);drawAdd()},
@@ -715,7 +752,11 @@ document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.da
   else if(f==='weight'){const w=num($('#w-new').value);if(w<25||w>350)return toast('Informe o peso em kg.');leaveExample();S.weights[today()]=r1(w);save('weights');render();bodySave(today(),{weight_kg:r1(w)}).then(ok=>toast(ok?'Peso registrado':'Peso guardado neste aparelho; sobe para a conta quando a internet voltar.'))}
   else if(f==='goals'){const p=readGoals();if(!(p.age>10&&p.h>100&&p.w>30))return toast('Preencha idade, altura e peso.');leaveExample();p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas salvas');go('hoje')}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&SH)ACT.bclose()});
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==S.view){S.view=v;render()}});
+let sw=null;
+document.addEventListener('touchstart',ev=>{const sh=ev.target.closest('.sh');if(!sh||!SH)return;const y=ev.touches[0].clientY;if(y-sh.getBoundingClientRect().top>56)return;sw={y,sh,dy:0}},{passive:true});
+document.addEventListener('touchmove',ev=>{if(!sw)return;sw.dy=Math.max(0,ev.touches[0].clientY-sw.y);sw.sh.style.transform=`translateY(${sw.dy}px)`},{passive:true});
+document.addEventListener('touchend',()=>{if(!sw)return;const x=sw;sw=null;x.sh.style.transform='';if(x.dy>90)ACT.bclose()});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(started&&VIEWS[v]&&v!==S.view){S.view=v;render()}});
 
 /* ---------- início ---------- */
 function showLogin(msg){$('#nav').hidden=true;$('#scroll').innerHTML=`<form class="login" data-f="login"><div class="brand" style="font-size:34px">${LOGO}Manga</div><p class="mut">Planeje quando, o que e quanto comer, cozinhar e comprar. Entre para continuar.</p>${band()}
@@ -727,4 +768,4 @@ let started=false;
 function start(uid){if(started)return;started=true;$('#nav').hidden=false;loadLocal();
   S.view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'hoje';render();initRemote(uid).catch(()=>{}).then(()=>initBody(uid))}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
-else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT'||ev==='INITIAL_SESSION')showLogin()})}
+else{supabase.auth.onAuthStateChange((ev,s)=>{if(s){ME=s.user.email||'';start(s.user.id)}else if(ev==='SIGNED_OUT'||ev==='INITIAL_SESSION')showLogin()})}

@@ -3,20 +3,20 @@
   --pg:#FFE9B8;--bg:#FFF7E6;--sf:#FFFFFF;--sf2:#F7ECD6;--bd:#EBDDC0;--ink:#17332B;--mut:#5C6E66;
   --pro:#E5446D;--car:#EE7A12;--fat:#2B6FD6;--ok:#178A5A;
   --pro-s:#FCDDE5;--car-s:#FFE6C2;--fat-s:#DCE8FB;--ok-s:#D5F0E2;
-  --roxo:#7A4FD0;--neutro:#C9BFA8;--plate:#FFFFFF;--plate-rim:#E9DCC0;--btn:#17332B;--btn-ink:#FFF7E6;--manga:#FFB81F;--fab:#F2641D;--hero-ink:#17332B;
+  --roxo:#7A4FD0;--neutro:#C9BFA8;--plate:#FFFFFF;--plate-rim:#E9DCC0;--btn:#17332B;--btn-ink:#FFF7E6;--btn2:#17332B;--btn2-ink:#FFF7E6;--manga:#FFB81F;--fab:#F2641D;--hero-ink:#17332B;
   --disp:'Bricolage Grotesque Variable','Bricolage Grotesque',system-ui,sans-serif;--ui:'DM Sans Variable','DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --pg:#0C1A16;--bg:#12241F;--sf:#1C332C;--sf2:#27433A;--bd:#37574C;--ink:#FFF3DC;--mut:#B7C6BE;
+  --pg:#0E1110;--bg:#131716;--sf:#1D2221;--sf2:#282E2C;--bd:#363D3A;--ink:#F3EFE6;--mut:#A7B0AB;
   --pro:#FF7A9A;--car:#FFA24D;--fat:#7FAEFF;--ok:#5FD29B;
-  --pro-s:#5A2B3A;--car-s:#5C3D1C;--fat-s:#26406B;--ok-s:#1F4D3A;
-  --roxo:#B79CFF;--neutro:#6F8279;--plate:#F7EEDD;--plate-rim:#D9CBAE;--btn:#FFF3DC;--btn-ink:#17332B;--manga:#FFB81F;--fab:#FF7A3D;--hero-ink:#17332B;color-scheme:dark}}
+  --pro-s:#40212B;--car-s:#3D2C12;--fat-s:#1C2D49;--ok-s:#173829;
+  --roxo:#B79CFF;--neutro:#6F8279;--plate:#F7EEDD;--plate-rim:#D9CBAE;--btn:#FFB81F;--btn-ink:#1F1600;--btn2:rgba(255,184,31,.16);--btn2-ink:#FFC94D;--manga:#FFB81F;--fab:#FF7A3D;--hero-ink:#17332B;color-scheme:dark}}
 :root[data-theme="dark"]{
-  --pg:#0C1A16;--bg:#12241F;--sf:#1C332C;--sf2:#27433A;--bd:#37574C;--ink:#FFF3DC;--mut:#B7C6BE;
+  --pg:#0E1110;--bg:#131716;--sf:#1D2221;--sf2:#282E2C;--bd:#363D3A;--ink:#F3EFE6;--mut:#A7B0AB;
   --pro:#FF7A9A;--car:#FFA24D;--fat:#7FAEFF;--ok:#5FD29B;
-  --pro-s:#5A2B3A;--car-s:#5C3D1C;--fat-s:#26406B;--ok-s:#1F4D3A;
-  --roxo:#B79CFF;--neutro:#6F8279;--plate:#F7EEDD;--plate-rim:#D9CBAE;--btn:#FFF3DC;--btn-ink:#17332B;--manga:#FFB81F;--fab:#FF7A3D;--hero-ink:#17332B;color-scheme:dark}
+  --pro-s:#40212B;--car-s:#3D2C12;--fat-s:#1C2D49;--ok-s:#173829;
+  --roxo:#B79CFF;--neutro:#6F8279;--plate:#F7EEDD;--plate-rim:#D9CBAE;--btn:#FFB81F;--btn-ink:#1F1600;--btn2:rgba(255,184,31,.16);--btn2-ink:#FFC94D;--manga:#FFB81F;--fab:#FF7A3D;--hero-ink:#17332B;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--pg);color:var(--ink);font:16px/1.45 var(--ui);overflow:hidden}
@@ -216,3 +216,37 @@ svg text{font-family:var(--ui);fill:var(--mut);font-size:11px}
 /* ---------- Hoje: anel de calorias e macros ---------- */
 .hero4{border-radius:24px;padding:18px;gap:14px}.hero4 svg{width:clamp(100px,32%,128px);height:auto}.hero4>.row{gap:14px!important}.hero4 .herok{border-top:1px solid var(--bd)}
 @media (max-width:360px){.hero4>.row{flex-direction:column;align-items:stretch}.hero4 svg{align-self:center}}
+
+/* ---------- casca de app: toque, topo, menu flutuante, avisos no alto ---------- */
+body{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+input,textarea,select{-webkit-user-select:text;user-select:text}
+button{touch-action:manipulation}
+@media (hover:none){button:active{opacity:.6}}
+.btn svg{width:20px;height:20px;flex:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.ava{width:48px;height:48px;border-radius:50%;background:var(--sf2);display:grid;place-items:center;flex:none}.ava svg{width:24px;height:24px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--sf2);border-radius:14px;padding:3px;gap:2px;flex:none}
+.seg button{min-height:40px;border-radius:11px;font:500 13px var(--disp);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.seg button.on{background:var(--sf);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+#toast{top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto;background:var(--ink);color:var(--bg);max-width:calc(100% - 32px);white-space:normal;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.2);font-weight:500}
+.btn.sm:not(.ghost),.chip.on,.chips.wd .chip.on{background:var(--btn2);color:var(--btn2-ink)}
+nav[hidden]{display:none!important}
+.pm{width:100%;text-align:left;align-items:center;min-height:44px;gap:10px}
+.pm .ml{padding-top:0;width:58px}
+.pm .its{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.3}
+@media (pointer:coarse){.btn.sm,.chip,.todo .tag{min-height:44px}.plus{width:44px;height:44px}.ico{width:44px;height:44px}.fold{min-height:44px}.link{min-height:44px;display:inline-flex;align-items:center}}
+@media (max-width:759px){
+  body{background:var(--bg)}
+  nav{position:absolute;left:12px;right:12px;bottom:max(12px,calc(env(safe-area-inset-bottom,0px) - 10px));z-index:3;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;pointer-events:none}
+  nav .tabs{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:color-mix(in srgb,var(--sf) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border-radius:28px;padding:5px;box-shadow:0 8px 28px rgba(0,0,0,.14),inset 0 0 0 1px var(--bd);pointer-events:auto}
+  nav .tabs button{min-height:52px;border-radius:23px;font-size:11px;gap:3px;padding:0}
+  nav .tabs button svg{width:24px;height:24px}
+  nav .tabs button.on{background:var(--sf2)}
+  nav .fab{position:static;pointer-events:auto;flex:none;min-height:0;padding:0}
+  nav .fab span{margin-top:0;width:62px;height:62px;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+  nav .fab svg{width:28px;height:28px}
+  #scroll{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+  .sh::before{content:"";width:40px;height:5px;border-radius:3px;background:var(--bd);align-self:center;flex:none;margin:-4px 0 -2px}
+}
+@media (min-width:760px){nav .tabs{display:contents}#toast{top:auto;bottom:32px}}
+.herok{min-height:44px;align-items:center}
