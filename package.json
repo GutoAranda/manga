@@ -1,0 +1,22 @@
+{
+  "name": "manga",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App pessoal de nutrição: planejar quando, o que e quanto comer, cozinhar e comprar",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "vite web",
+    "build": "vite build web",
+    "test": "node --test web/src/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.2.0",
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "@zxing/library": "^0.21.3"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
+}
