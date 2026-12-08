@@ -39,9 +39,19 @@ const BUILTIN=[
  {"id":"r-legumes","name":"Legumes assados","y":4,"ing":[["Abobrinha, italiana, crua",300],["Cenoura, crua",200],["Brócolis, cru",300],["Azeite, de oliva, extra virgem",26]]},
  {"id":"r-aveia","name":"Aveia de véspera com banana","y":2,"ing":[["Aveia, flocos, crua",80],["Iogurte, natural",340],["Banana, prata, crua",140],["Mel, de abelha",20]]}
 ];
-const MEALS=[['cafe','Café da manhã','Café'],['almoco','Almoço','Almoço'],['lanche','Lanches','Lanche'],['jantar','Jantar','Jantar']];
+/* refeições: quantas e com os nomes que a pessoa quiser; ficam no documento da cozinha (S.kit.meals). Sem nada salvo, valem as quatro padrão. */
+const DEFMEALS=[{id:'cafe',name:'Café da manhã',short:'Café'},{id:'almoco',name:'Almoço'},{id:'lanche',name:'Lanches',short:'Lanche'},{id:'jantar',name:'Jantar'}];
+const mTri=m=>[m.id,m.name,m.short||m.name,m.time||''];
+let MEALS=DEFMEALS.map(mTri);
+function syncMeals(){const l=S.kit&&Array.isArray(S.kit.meals)?S.kit.meals.filter(m=>m&&m.id&&m.name):[];MEALS=(l.length?l:DEFMEALS).map(mTri)}
 const mealName=id=>MEALS.find(m=>m[0]===id)?.[1]||'';
-const mealNow=()=>{const h=new Date().getHours()+new Date().getMinutes()/60;return h<10.5?'cafe':h<15?'almoco':h<18?'lanche':'jantar'};
+const hm=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?+m[1]+m[2]/60:null};
+/* refeição sugerida agora: a de horário mais próximo, quando todas têm horário */
+const mealNow=()=>{const h=new Date().getHours()+new Date().getMinutes()/60,ts=MEALS.map(m=>[m[0],hm(m[3])]).filter(x=>x[1]!=null);
+  if(ts.length&&ts.length===MEALS.length)return ts.sort((a,b)=>Math.abs(a[1]-h)-Math.abs(b[1]-h))[0][0];
+  const d=h<10.5?'cafe':h<15?'almoco':h<18?'lanche':'jantar';return MEALS.some(m=>m[0]===d)?d:MEALS[0][0]};
+/* item de uma refeição que foi excluída aparece na última, para nunca sumir da tela */
+const mOf=e=>MEALS.some(m=>m[0]===e.meal)?e.meal:MEALS[MEALS.length-1][0];
 
 /* ---------- estado ---------- */
 const DEF={kcal:2000,p:120,c:225,f:67,fib:28,water:2000};
@@ -172,9 +182,9 @@ function phrase(k){const t=totals(k),g=T(),n=peek(k).entries.length,r=g.kcal-t.k
   const pl=totals(k,'plan').kcal;return pl?`O que está planejado soma ${nf(pl)} kcal.`:'Tudo em equilíbrio até aqui.'}
 function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,isT=k===today();
   const mc=(l,col,v,tg)=>`<div class="mc"><span class="l"><i style="background:var(${col})"></i>${l}</span><span class="v">${nf(v)} <span class="mut sm">/ ${nf(tg)} g</span></span><div class="bar"><i style="width:${Math.min(100,v/tg*100)}%;background:var(${col})"></i></div></div>`;
-  const meals=MEALS.map(([id,name])=>{const es=d.entries.filter(e=>e.meal===id),ps=d.plan.filter(e=>e.meal===id);const sum=es.reduce((a,e)=>a+e.kcal,0);
-    const y=peek(addDays(k,-1)).entries.filter(e=>e.meal===id);
-    return `<section class="card meal"><header>${plate(40,segs(es.concat(ps)))}<h3>${name}</h3>${sum?`<span class="num mut">${nf(sum)} kcal</span>`:''}<button class="plus" data-a="add" data-meal="${id}" aria-label="Adicionar em ${name}">+</button></header>
+  const meals=MEALS.map(([id,name,,time])=>{const es=d.entries.filter(e=>mOf(e)===id),ps=d.plan.filter(e=>mOf(e)===id);const sum=es.reduce((a,e)=>a+e.kcal,0);
+    const y=peek(addDays(k,-1)).entries.filter(e=>mOf(e)===id);
+    return `<section class="card meal"><header>${plate(40,segs(es.concat(ps)))}<h3>${esc(name)}${time?` <span class="mut sm" style="font-family:var(--ui);font-weight:400">${time}</span>`:''}</h3>${sum?`<span class="num mut">${nf(sum)} kcal</span>`:''}<button class="plus" data-a="add" data-meal="${id}" aria-label="Adicionar em ${esc(name)}">+</button></header>
     ${es.map(e=>`<button class="it" data-a="edit" data-id="${e.id}">${eEmo(e)}<span class="nm">${esc(e.name)}<small>${esc(e.por)}${e.est?' · valores estimados':e.estq?' · quantidade estimada':''}</small></span><span class="kc">${nf(e.kcal)}</span></button>`).join('')}
     ${ps.map(e=>`<div class="it pl">${eEmo(e)}<span class="nm">${esc(e.name)}<small>planejado · ${esc(e.por)}</small></span><button class="btn sm ghost" data-a="ate" data-id="${e.id}">Comi</button></div>`).join('')}
     ${!es.length&&!ps.length&&y.length?`<button class="link" data-a="rep" data-meal="${id}" style="align-self:flex-start;padding:2px 0 10px">Repetir de ontem</button>`:''}</section>`}).join('');
@@ -190,6 +200,7 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal,is
   ${OPEN.num?`<section class="card"><div class="macros">${mc('Proteína','--pro',t.p,g.p)}${mc('Carboidrato','--car',t.c,g.c)}${mc('Gordura','--fat',t.f,g.f)}</div><div class="row wrap sm mut" style="border-top:1px solid var(--bd);padding-top:10px;gap:16px"><span>Fibra <b class="num" style="color:var(--ink)">${nf(t.fib)}</b> / ${g.fib} g</span><span>Sódio <b class="num" style="color:var(--ink)">${nf(t.na)}</b> / 2.000 mg</span></div></section>`:''}
   ${ck||nb?`<div class="row wrap todo">${ck?`<button class="tag car" data-a="go" data-v="cozinha">Cozinhar hoje · ${ck} ${ck>1?'receitas':'receita'} ›</button>`:''}${nb?`<button class="tag ok" data-a="genshop">Mercado hoje · ${nb} ${nb>1?'itens':'item'} ›</button>`:''}</div>`:''}
   ${meals}
+  <div class="row todo"><button class="btn sm ghost" data-a="meals">Editar refeições</button></div>
   <section class="card"><div class="row between"><h2>Água</h2><span class="num mut">${nf(d.water/1000,2)} de ${nf(g.water/1000,1)} L</span></div><div class="cups">${Array.from({length:cups},(_,i)=>`<i class="${d.water>=(i+1)*250?'on':''}"></i>`).join('')}</div><div class="row"><button class="btn sm" data-a="water" data-n="250">+ 1 copo</button>${d.water?`<button class="btn sm ghost" data-a="water" data-n="-250">Tirar</button>`:''}</div></section>`}
 
 function planStats(){let np=0,sk=0,nd=0;const ds=[];for(let i=0;i<7;i++){const k=addDays(today(),i),d=peek(k);np+=d.plan.length;if(d.plan.length)ds.push(k);const tot=totals(k,'plan').kcal+totals(k).kcal;if(tot){sk+=tot;nd++}}return {np,ds,avg:nd?sk/nd:0}}
@@ -205,8 +216,8 @@ function vSemana(){const t0=today(),g=T(),sc=schedule(),ps=planStats();
     ${sc.cook.length||sc.buy.length?`<div class="row wrap todo">${sc.cook.length?`<button class="tag car" data-a="go" data-v="cozinha">Cozinhar ${dl(sc.cook[0].k)} · ${sc.cook.length} ${sc.cook.length>1?'receitas':'receita'} ›</button>`:''}${sc.buy.length?`<button class="tag ok" data-a="genshop">Mercado ${dl(sc.buy[0].w)} · ${sc.buy.length} ${sc.buy.length>1?'itens':'item'} ›</button>`:''}</div>`:''}
     <div class="row wrap"><button class="btn sm" data-a="genshop" ${sc.buy.length?'':'disabled'}>Montar lista de compras</button><button class="btn sm ghost" data-a="plmore">Exportar ou importar</button></div></section>`;
   const days=Array.from({length:7},(_,i)=>{const k=addDays(t0,i),d=peek(k),tot=totals(k,'plan').kcal+totals(k).kcal;
-    const rows=MEALS.map(([id,,short])=>{const es=d.entries.filter(e=>e.meal===id),pl=d.plan.filter(e=>e.meal===id);if(!es.length&&!pl.length)return '';
-      return `<div class="pm"><span class="ml">${short}</span><div class="its">${es.map(e=>`<span class="pchip done">${esc(e.name)}</span>`).join('')}${pl.map(e=>`<button class="pchip" data-a="pl" data-k="${k}" data-id="${e.id}">${esc(e.name)}</button>`).join('')}</div></div>`}).join('');
+    const rows=MEALS.map(([id,,short])=>{const es=d.entries.filter(e=>mOf(e)===id),pl=d.plan.filter(e=>mOf(e)===id);if(!es.length&&!pl.length)return '';
+      return `<div class="pm"><span class="ml">${esc(short)}</span><div class="its">${es.map(e=>`<span class="pchip done">${esc(e.name)}</span>`).join('')}${pl.map(e=>`<button class="pchip" data-a="pl" data-k="${k}" data-id="${e.id}">${esc(e.name)}</button>`).join('')}</div></div>`}).join('');
     return `<section class="card dayc"><div class="row between"><h3 style="font-size:18px;font-weight:600">${relDate(k)}</h3><span class="num sm mut">${tot?nf(tot)+' kcal':'livre'}</span></div>${rows}
     <div class="row wrap" style="padding-top:6px"><button class="btn sm ghost" data-a="plan" data-k="${k}">+ Adicionar</button>${d.plan.length?`<button class="btn sm ghost" data-a="copyday" data-k="${k}">Repetir em outros dias</button>`:''}</div></section>`}).join('');
   return `<h1 class="h1">Plano</h1><p class="mut">Você escolhe o que comer nos próximos 7 dias. O Manga diz o que cozinhar e comprar.</p>${top}${days}`}
@@ -214,12 +225,12 @@ function vSemana(){const t0=today(),g=T(),sc=schedule(),ps=planStats();
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 function planOut(){const dias=[],rids=new Set();
   for(let i=0;i<7;i++){const k=addDays(today(),i),pl=peek(k).plan;if(!pl.length)continue;const ref={};
-    MEALS.forEach(([id])=>{const x=pl.filter(e=>e.meal===id);if(x.length)ref[id]=x.map(e=>{if(e.rid)rids.add(e.rid);return {nome:e.name,taco:e.taco||null,receita:e.rid||null,porcoes:e.pn||null,gramas:e.g||0,porcao:e.por,kcal:e.kcal,proteina:e.p,carbo:e.c,gordura:e.f,fibra:e.fib,sodio_mg:e.na}})});
+    MEALS.forEach(([id])=>{const x=pl.filter(e=>mOf(e)===id);if(x.length)ref[id]=x.map(e=>{if(e.rid)rids.add(e.rid);return {nome:e.name,taco:e.taco||null,receita:e.rid||null,porcoes:e.pn||null,gramas:e.g||0,porcao:e.por,kcal:e.kcal,proteina:e.p,carbo:e.c,gordura:e.f,fibra:e.fib,sodio_mg:e.na}})});
     dias.push({dia:WDF[pkey(k).getDay()],wd:pkey(k).getDay(),refeicoes:ref})}
   return {app:'manga',tipo:'plano',versao:1,criado:new Date().toISOString(),dias,receitas:(S.kit.recipes||[]).filter(r=>rids.has(r.id)).map(r=>({id:r.id,nome:r.name,rende:r.y,ingredientes:r.ing}))}}
 function planText(){const sc=schedule();let o='Plano Manga\n';
   for(let i=0;i<7;i++){const k=addDays(today(),i),pl=peek(k).plan;if(!pl.length)continue;const ld=longDate(k);o+=`\n${ld[0].toUpperCase()+ld.slice(1)} · ${nf(totals(k,'plan').kcal)} kcal\n`;
-    MEALS.forEach(([id,name])=>{const x=pl.filter(e=>e.meal===id);if(x.length)o+=`${name}: ${x.map(e=>`${e.name} (${e.por})`).join('; ')}\n`})}
+    MEALS.forEach(([id,name])=>{const x=pl.filter(e=>mOf(e)===id);if(x.length)o+=`${name}: ${x.map(e=>`${e.name} (${e.por})`).join('; ')}\n`})}
   if(sc.cook.length)o+='\nCozinhar\n'+sc.cook.map(c=>`- ${dl(c.k)}: ${c.r.name}, ${c.r.y*c.batches} porções`).join('\n')+'\n';
   if(sc.buy.length)o+='\nComprar\n'+sc.buy.map(b=>{const f=findFood(b.n);return `- ${dl(b.w)}: ${buyName(b.n)}${f?', '+qtyTxt(f,b.g):''}`}).join('\n')+'\n';
   return o}
@@ -229,7 +240,7 @@ function planIn(obj){if(!obj||obj.app!=='manga'||obj.tipo!=='plano'||!Array.isAr
     return ing.length?{id:/^u-[a-z0-9]{1,30}$/.test(String(r.id))?String(r.id):'u-'+uid(),name:String(r.nome).slice(0,80),y:Math.min(100,Math.max(1,Math.round(num(r.rende))||1)),ing,custom:1}:null}).filter(Boolean);
   const R=id=>recById(id)||recs.find(r=>r.id===id),days={};let n=0;
   obj.dias.slice(0,7).forEach(dd=>{if(!dd||typeof dd.refeicoes!=='object'||!dd.refeicoes)return;const wd=Math.round(num(dd.wd));if(!(wd>=0&&wd<=6))return;let k=today();while(pkey(k).getDay()!==wd)k=addDays(k,1);const out=[];
-    MEALS.forEach(([id])=>{(Array.isArray(dd.refeicoes[id])?dd.refeicoes[id]:[]).slice(0,20).forEach(x=>{if(!x)return;let e=null;const g=Math.min(5000,num(x.gramas)),por=String(x.porcao||'').slice(0,60),r=x.receita&&R(String(x.receita));
+    Object.keys(dd.refeicoes).slice(0,12).forEach(key=>{const id=MEALS.some(m=>m[0]===key)?key:MEALS[MEALS.length-1][0];(Array.isArray(dd.refeicoes[key])?dd.refeicoes[key]:[]).slice(0,20).forEach(x=>{if(!x)return;let e=null;const g=Math.min(5000,num(x.gramas)),por=String(x.porcao||'').slice(0,60),r=x.receita&&R(String(x.receita));
       if(r){const it=recItem(r),pn=Math.min(20,Math.max(.25,num(x.porcoes)||1));e=mkEntry(it,pn*it.m[0][1],id,por||`${nf(pn,2)} porção`)}
       else if(FID[x.taco]&&g>0)e=mkEntry(FID[x.taco],g,id,por)
       else if(x.nome)e={id:uid(),meal:id,name:String(x.nome).slice(0,80),por:por||'1 porção',g:Math.round(g),kcal:r1(num(x.kcal)),p:r1(num(x.proteina)),c:r1(num(x.carbo)),f:r1(num(x.gordura)),fib:r1(num(x.fibra)),na:Math.round(num(x.sodio_mg))};
@@ -277,14 +288,14 @@ const toCook=()=>schedule().cook;
 /* avisos: o app grava uma agenda dos próximos 7 dias; a função de notificações lê esse documento para saber o que avisar */
 const AVN=[['meal','Hora de cada refeição','o que e quanto comer, no horário'],['day','Resumo da manhã','mercado, cozinha e porções do dia'],['thaw','Descongelar','na noite anterior à refeição'],['exp','Validade','porção na geladeira perto dos 4 dias'],['log','Faltou registrar','à noite, se houver refeição sem registro'],['plan','Planejar a semana','na véspera do dia de mercado']];
 const AV=()=>Object.assign({meal:true,day:true,thaw:true,exp:true,log:true,plan:true},RT().av||{});
-function agenda(){const sc=schedule(),rt=RT(),days={},gel={},t=today();
+function agenda(){syncMeals();const sc=schedule(),rt=RT(),days={},gel={},t=today();
   (S.kit.stock||[]).forEach(x=>{if(x.loc!=='frz')gel[x.rid]=(gel[x.rid]||0)+x.left});
   for(let i=0;i<7;i++){const k=addDays(t,i),d=peek(k),o={comer:{},cozinhar:[],comprar:0,descongelar_na_vespera:[]};
-    MEALS.forEach(([id,name])=>{const ps=d.plan.filter(e=>e.meal===id);if(ps.length)o.comer[name]=ps.map(e=>`${e.name}: ${e.por}, ${Math.round(e.kcal)} kcal`)});
+    MEALS.forEach(([id,name])=>{const ps=d.plan.filter(e=>mOf(e)===id);if(ps.length)o.comer[name]=ps.map(e=>`${e.name}: ${e.por}, ${Math.round(e.kcal)} kcal`)});
     d.plan.forEach(e=>{if(!e.rid)return;const n=e.pn||1,h=Math.min(gel[e.rid]||0,n);gel[e.rid]=(gel[e.rid]||0)-h;if(n-h>1e-6&&(S.kit.stock||[]).some(x=>x.rid===e.rid&&x.loc==='frz'&&x.left>0)&&!o.descongelar_na_vespera.includes(e.name))o.descongelar_na_vespera.push(e.name)});
     sc.cook.filter(c=>c.k===k||(i===0&&c.k<k)).forEach(c=>o.cozinhar.push(`${c.r.name}: ${c.batches} receita(s), ${c.r.y*c.batches} porções`));
     o.comprar=sc.buy.filter(b=>b.w===k||(i===0&&b.w<k)).length;days[k]=o}
-  return {avisos_ligados:AV(),dias_de_cozinha:rt.cook.map(i=>WDF[i]),dias_de_mercado:rt.shop.map(i=>WDF[i]),fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'',
+  return {avisos_ligados:AV(),refeicoes:MEALS.map(m=>({nome:m[1],hora:m[3]})),dias_de_cozinha:rt.cook.map(i=>WDF[i]),dias_de_mercado:rt.shop.map(i=>WDF[i]),fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'',
     porcoes_na_geladeira:(S.kit.stock||[]).filter(x=>x.left>0&&x.loc!=='frz').map(x=>({nome:x.name,porcoes:x.left,consumir_ate:addDays(x.made,4)})),dias:days,atualizado:new Date().toISOString()}}
 const rtChips=t=>`<div class="chips wd">${WD.map((w,i)=>`<button class="chip ${RT()[t].includes(i)?'on':''}" data-a="rt" data-t="${t}" data-i="${i}" aria-pressed="${RT()[t].includes(i)}">${w}</button>`).join('')}</div>`;
 const buyName=n=>n.replace(/,?\s+(cozid[oa]s?|grelhad[oa]s?|assad[oa]s?|refogad[oa]s?|frit[oa]s?|torrad[oa]s?|crua?s?)(?=,|$)/gi,'').trim();
@@ -376,7 +387,7 @@ function goalsOut(){const el=$('#g-out');if(!el)return;const p=readGoals();if(!(
 
 /* ---------- desenho geral ---------- */
 const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vVoce};
-function render(){$('#scroll').innerHTML=(VIEWS[S.view]||vHoje)();
+function render(){syncMeals();$('#scroll').innerHTML=(VIEWS[S.view]||vHoje)();
   $('#nav').innerHTML=[['hoje','Hoje'],['semana','Plano'],['+','Registrar'],['cozinha','Cozinha'],['compras','Compras'],['voce','Progresso']].map(([v,l])=>v==='+'?`<button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`:`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}${l}</button>`).join('');
   if(S.view==='voce')goalsOut()}
 function go(v){S.view=VIEWS[v]?v:'hoje';if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0;window.scrollTo(0,0)}
@@ -393,8 +404,8 @@ function openAdd(meal,mode,k){leaveExample();SH={t:'add',mode:mode||'log',date:k
 function drawAdd(){const A=SH,plan=A.mode==='plan';
   const tabs=[['buscar','Buscar'],...(plan?[]:[['codigo','Código de barras'],['texto','Descrever'],['foto','Foto do prato'],['rapido','Rápido']])];
   openSheet(`${shHead(plan?`Planejar · ${relDate(A.date)}`:`Registrar${A.date!==today()?' · '+relDate(A.date):''}`)}
-  ${plan?'':(()=>{const es=peek(A.date).entries.filter(e=>e.meal===A.meal),k=es.reduce((a,e)=>a+e.kcal,0);return `<div class="row" style="gap:12px">${plate(56,segs(es))}<div><b style="font:600 17px var(--disp)">${es.length?`${es.length} ${es.length>1?'itens':'item'} no prato`:'Prato vazio'}</b><div class="sm mut">${es.length?nf(k)+' kcal · ':''}${mealName(A.meal)}</div></div></div>`})()}
-  <div class="chips" role="tablist" aria-label="Refeição">${MEALS.map(([id,,s])=>`<button class="chip ${A.meal===id?'on':''}" data-a="smeal" data-meal="${id}">${s}</button>`).join('')}</div>
+  ${plan?'':(()=>{const es=peek(A.date).entries.filter(e=>mOf(e)===A.meal),k=es.reduce((a,e)=>a+e.kcal,0);return `<div class="row" style="gap:12px">${plate(56,segs(es))}<div><b style="font:600 17px var(--disp)">${es.length?`${es.length} ${es.length>1?'itens':'item'} no prato`:'Prato vazio'}</b><div class="sm mut">${es.length?nf(k)+' kcal · ':''}${mealName(A.meal)}</div></div></div>`})()}
+  <div class="chips" role="tablist" aria-label="Refeição">${MEALS.map(([id,,s])=>`<button class="chip ${A.meal===id?'on':''}" data-a="smeal" data-meal="${id}">${esc(s)}</button>`).join('')}</div>
   ${tabs.length>1?`<div class="chips" role="tablist" aria-label="Como registrar">${tabs.map(([id,l])=>`<button class="chip ${A.tab===id?'on':''}" data-a="stab" data-tab="${id}">${l}</button>`).join('')}</div>`:''}
   <div class="sh-b" id="sh-b"></div>
   <button class="btn ghost" data-a="close">${A.n?`Concluir (${A.n} ${A.n>1?'itens':'item'})`:'Fechar'}</button>`,true);drawAddBody()}
@@ -452,6 +463,12 @@ async function gotEAN(raw){const A=SH,ai=A.ai,e=String(raw||'').replace(/\D/g,''
   if(SH!==A)return;ai.busy=false;ai.prod=p?{...p,src:'off'}:{ean:e,name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0};drawAddBody()}
 function openCook(rid,n){const r=recById(rid);if(!r)return;leaveExample();SH={t:'cook',rid,n:Math.max(1,+n||1),loc:'gel'};drawCook()}
 function drawCook(){const r=recById(SH.rid);openSheet(`${shHead('Cozinhei')}<p>${esc(r.name)}</p><div class="row between"><span class="mut">Quantas receitas</span><div class="row"><button class="plus" data-a="cookn" data-d="-1" aria-label="Menos">−</button><b class="num" style="font-size:22px;width:28px;text-align:center">${SH.n}</b><button class="plus" data-a="cookn" data-d="1" aria-label="Mais">+</button></div></div><p class="mut sm">Entram ${r.y*SH.n} porções em “Porções prontas”.</p><div class="chips"><button class="chip ${SH.loc==='gel'?'on':''}" data-a="cookloc" data-l="gel">Geladeira · 4 dias</button><button class="chip ${SH.loc==='frz'?'on':''}" data-a="cookloc" data-l="frz">Freezer · 3 meses</button></div><button class="btn" data-a="cookok">Guardar porções</button>`)}
+/* refeições do dia: nome, horário, quantas quiser */
+function openMeals(){SH={t:'meals',list:MEALS.map(m=>({id:m[0],name:m[1],time:m[3]}))};drawMeals()}
+function drawMeals(){const L=SH.list;openSheet(`${shHead('Refeições')}<p class="mut sm">Crie quantas quiser, com o nome que fizer sentido para você. O horário é opcional: com ele o app sabe qual refeição sugerir e, mais adiante, quando avisar.</p>
+  <div class="sh-b">${L.map((m,i)=>`<div class="row"><input class="inp grow" style="min-width:0" data-mn="${i}" value="${esc(m.name)}" placeholder="Nome da refeição" maxlength="30" aria-label="Nome da refeição ${i+1}"><input class="inp" type="time" data-mt="${i}" value="${esc(m.time)}" aria-label="Horário da refeição ${i+1}" style="width:138px;flex:none;padding-left:10px;padding-right:8px"><button class="ico" style="background:var(--sf2)" data-a="mdel" data-i="${i}" aria-label="Excluir a refeição ${i+1}" ${L.length>1?'':'disabled'}>${IC.x}</button></div>`).join('')}
+  <button class="btn sm ghost" data-a="madd" style="align-self:flex-start">+ Nova refeição</button><p class="xs mut">Se você excluir uma refeição, o que estava nela passa a aparecer na última da lista.</p></div><button class="btn" data-a="msave">Salvar</button>`,true)}
+function mealsSync(){document.querySelectorAll('[data-mn]').forEach(i=>{SH.list[+i.dataset.mn].name=i.value});document.querySelectorAll('[data-mt]').forEach(i=>{SH.list[+i.dataset.mt].time=i.value})}
 /* nova receita */
 function openRec(){leaveExample();SH={t:'rec',name:'',y:4,ing:[],q:''};drawRec()}
 function drawRec(){const R=SH;openSheet(`${shHead('Nova receita')}<div class="sh-b"><label class="f">Nome<input class="inp" id="rc-n" value="${esc(R.name)}" placeholder="Ex.: Escondidinho de frango"></label><label class="f">Rende quantas porções<input class="inp" id="rc-y" inputmode="numeric" value="${R.y}"></label>
@@ -467,7 +484,12 @@ function eat(sid,keep){leaveExample();const s=(S.kit.stock||[]).find(x=>x.id===s
   s.left--;S.kit.stock=S.kit.stock.filter(x=>x.left>0);save('kitchen','d-'+k);toast(`${s.name}: registrado em ${mealName(meal)}`);if(SH?.t==='add'){SH.n++;drawAdd()}else render()}
 const ACT={
  go:d=>{if(d.o)OPEN[d.o]=true;go(d.v)},close:()=>closeSheet(),
- tg:d=>{OPEN[d.k]=!OPEN[d.k];render()},per:d=>{S.per=+d.n;render()},
+ tg:d=>{OPEN[d.k]=!OPEN[d.k];render()},
+ meals:()=>openMeals(),
+ madd:()=>{mealsSync();if(SH.list.length>=12)return toast('No máximo 12 refeições.');SH.list.push({id:'m-'+uid(),name:'',time:''});drawMeals();const a=document.querySelectorAll('[data-mn]');a[a.length-1].focus()},
+ mdel:d=>{mealsSync();SH.list.splice(+d.i,1);drawMeals()},
+ msave:()=>{mealsSync();const l=SH.list.map(m=>{const name=m.name.trim().slice(0,30),o={id:m.id,name,time:/^\d{2}:\d{2}$/.test(m.time)?m.time:''},df=DEFMEALS.find(x=>x.id===m.id&&x.name===name);if(df&&df.short)o.short=df.short;return o}).filter(m=>m.name);
+   if(!l.length)return toast('Dê nome a pelo menos uma refeição.');if(l.every(m=>m.time))l.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);S.kit.meals=l;syncMeals();save('kitchen');toast('Refeições salvas');closeSheet()},per:d=>{S.per=+d.n;render()},
  copyday:d=>{if(S.example)return toast(EXMSG);openCopy(d.k)},
  cdtog:d=>{const i=SH.to.indexOf(d.k);if(i<0)SH.to.push(d.k);else SH.to.splice(i,1);drawCopy()},
  cdok:()=>{const src=peek(SH.k).plan,ids=[],n=SH.to.length;SH.to.forEach(x=>{day(x).plan=src.map(e=>({...clone(e),id:uid()}));ids.push('d-'+x)});save(...ids);toast(`Plano copiado para ${n} ${n>1?'dias':'dia'}`);closeSheet()},
@@ -495,7 +517,7 @@ const ACT={
  ate:d=>{const k=d.k||S.date,dd=day(k),i=dd.plan.findIndex(x=>x.id===d.id);if(i<0)return;leaveExample();const e=dd.plan.splice(i,1)[0];dd.entries.push(e);const ids=['d-'+k];
    if(e.rid){const s=(S.kit.stock||[]).filter(x=>x.rid===e.rid&&x.left>0).sort((a,b)=>a.made<b.made?-1:1)[0];if(s){s.left--;S.kit.stock=S.kit.stock.filter(x=>x.left>0);ids.push('kitchen')}}
    save(...ids);toast('Registrado');SH?closeSheet():render()},
- rep:d=>{leaveExample();const y=peek(addDays(S.date,-1)).entries.filter(e=>e.meal===d.meal);day(S.date).entries.push(...y.map(e=>({...clone(e),id:uid()})));saveDay(S.date);render()},
+ rep:d=>{leaveExample();const y=peek(addDays(S.date,-1)).entries.filter(e=>mOf(e)===d.meal);day(S.date).entries.push(...y.map(e=>({...clone(e),id:uid()})));saveDay(S.date);render()},
  edit:d=>{if(S.example){toast('Dados de exemplo. Toque em “Começar do zero” para usar de verdade.');return}openEdit(d.id)},
  edsave:()=>{const d=day(S.date),e=d.entries.find(x=>x.id===SH.id),b=SH.base;if(e&&b.g){const g=num($('#ed-g').value);if(g>0){const k=g/b.g;Object.assign(e,{g:Math.round(g),kcal:r1(b.kcal*k),p:r1(b.p*k),c:r1(b.c*k),f:r1(b.f*k),fib:r1(b.fib*k),na:Math.round(b.na*k)});if(/ g$/.test(e.por)||k!==1)e.por=`${Math.round(g)} g`;if(e.pn)e.pn=r1(e.pn*k)}}saveDay(S.date);closeSheet()},
  eddel:()=>{const d=day(S.date);d.entries=d.entries.filter(x=>x.id!==SH.id);saveDay(S.date);closeSheet()},
