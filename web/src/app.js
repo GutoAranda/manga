@@ -248,7 +248,7 @@ function agenda(){const sc=schedule(),rt=RT(),days={},gel={},t=today();
     o.comprar=sc.buy.filter(b=>b.w===k||(i===0&&b.w<k)).length;days[k]=o}
   return {avisos_ligados:AV(),dias_de_cozinha:rt.cook.map(i=>WDF[i]),dias_de_mercado:rt.shop.map(i=>WDF[i]),fuso:Intl.DateTimeFormat().resolvedOptions().timeZone||'',
     porcoes_na_geladeira:(S.kit.stock||[]).filter(x=>x.left>0&&x.loc!=='frz').map(x=>({nome:x.name,porcoes:x.left,consumir_ate:addDays(x.made,4)})),dias:days,atualizado:new Date().toISOString()}}
-const rtChips=t=>`<div class="chips">${WD.map((w,i)=>`<button class="chip ${RT()[t].includes(i)?'on':''}" data-a="rt" data-t="${t}" data-i="${i}" aria-pressed="${RT()[t].includes(i)}">${w}</button>`).join('')}</div>`;
+const rtChips=t=>`<div class="chips wd">${WD.map((w,i)=>`<button class="chip ${RT()[t].includes(i)?'on':''}" data-a="rt" data-t="${t}" data-i="${i}" aria-pressed="${RT()[t].includes(i)}">${w}</button>`).join('')}</div>`;
 const buyName=n=>n.replace(/,?\s+(cozid[oa]s?|grelhad[oa]s?|assad[oa]s?|refogad[oa]s?|frit[oa]s?|torrad[oa]s?|crua?s?)(?=,|$)/gi,'').trim();
 function qtyTxt(f,g){const u=f.m.find(m=>m[0]==='unidade');
   if(u){const n=Math.ceil(g/u[1]-1e-9);return `${n} un (${nf(g)} g)`}
@@ -327,7 +327,7 @@ const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vV
 function render(){$('#scroll').innerHTML=(VIEWS[S.view]||vHoje)();
   $('#nav').innerHTML=[['hoje','Hoje'],['semana','Plano'],['+','Registrar'],['cozinha','Cozinha'],['compras','Compras']].map(([v,l])=>v==='+'?`<button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`:`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}${l}</button>`).join('');
   if(S.view==='voce')goalsOut()}
-function go(v){S.view=VIEWS[v]?v:'hoje';if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0}
+function go(v){S.view=VIEWS[v]?v:'hoje';if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0;window.scrollTo(0,0)}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
 
 /* ---------- folhas ---------- */
