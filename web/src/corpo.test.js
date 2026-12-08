@@ -88,3 +88,22 @@ test('salvar e excluir pela conta preservam os dados do Aranda', async () => {
   assert.equal(db.tables.measurements.length, 0);
   assert.deepEqual(db.tables.day_extras[0].data, { signals: ['sono'], body: {} });
 });
+
+test('nome da foto na conta vai e volta', async () => {
+  const { photoName, parsePhotoName } = await import('./corpo.js');
+  const p = { id: 1796739761396, date: '2026-12-08', pose: 'front' };
+  assert.equal(photoName(p), '2026-12-08_front_1796739761396.jpg');
+  assert.deepEqual(parsePhotoName(photoName(p)), p);
+  assert.deepEqual(parsePhotoName(photoName({ id: 5, date: '2026-01-02' })), { id: 5, date: '2026-01-02' });
+  assert.equal(parsePhotoName('.emptyFolderPlaceholder'), null);
+});
+
+test('photoPlan: sobe o que falta, desce o que falta e não ressuscita foto excluída', async () => {
+  const { photoPlan } = await import('./corpo.js');
+  const L = [{ id: 1, date: 'a' }, { id: 2, date: 'a' }, { id: 4, date: 'a' }], R = [{ id: 2, date: 'a' }, { id: 3, date: 'a' }, { id: 5, date: 'a' }];
+  const plan = photoPlan(L, R, [4, 5]);
+  assert.deepEqual(plan.up.map((p) => p.id), [1]);
+  assert.deepEqual(plan.down.map((p) => p.id), [3]);
+  assert.deepEqual(plan.dropLocal.map((p) => p.id), [4]);
+  assert.deepEqual(plan.dropRemote.map((p) => p.id), [5]);
+});

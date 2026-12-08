@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
-import { BODY_STEPS, POSES, SETUP, bodyApi, bodyDue, bodyFigure, cleanNum, figuresReady, lastValues, loadFigures, photoStore } from './corpo.js';
+import { BODY_STEPS, POSES, SETUP, bodyApi, bodyDue, bodyFigure, cleanNum, figuresReady, lastValues, loadFigures, photoStore, photoSync } from './corpo.js';
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -135,8 +135,11 @@ function bodySync(){if(!B.api)return Promise.resolve();return bsyncing=bsyncing|
       B.ok=true;B.at=Date.now();lsSet(BLS,B.list)}
   }catch(e){}
   try{B.photos=await B.ph.list()}catch(e){}
-  bodyApply();cacheLocal();bsyncing=null;if(!SH)render()})()}
-function initBody(uid){B.api=bodyApi(supabase,uid);B.ph=photoStore(uid);const c=lsGet(BLS,null);if(Array.isArray(c)){B.list=c;B.cached=true;bodyApply()}return bodySync()}
+  bodyApply();cacheLocal();bsyncing=null;if(!SH)render();fotosSync()})()}
+/* Fotos: o aparelho e a conta ficam iguais. Só roda com os dados da conta já carregados (a lista de excluídas vem de lá). */
+let fsyncing=false;
+async function fotosSync(){if(fsyncing||!col||!navigator.onLine)return;fsyncing=true;try{const r=await photoSync(supabase,B.uid,B.ph,S.kit.fdel||[]);B.fok=true;if(r.down||r.up){B.photos=await B.ph.list();if(!SH)render()}}catch(e){B.fok=false}fsyncing=false}
+function initBody(uid){B.uid=uid;B.api=bodyApi(supabase,uid);B.ph=photoStore(uid);const c=lsGet(BLS,null);if(Array.isArray(c)){B.list=c;B.cached=true;bodyApply()}return bodySync()}
 function bodySave(date,vals){const q=bq();q.push({date,vals});lsSet(BQ,q);bodyApply();return bodySync().then(()=>!bq().length)}
 const bodyRefresh=()=>{if(B.api&&!SH&&Date.now()-B.at>30000)bodySync()};
 addEventListener('online',bodyRefresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)bodyRefresh()});
@@ -163,7 +166,7 @@ function drawCorpo(){const A=SH,st=BSTEPS[A.i],n=BSTEPS.length,low=(st.label||''
     const dl=x=>{const bf=A.last[x.key];if(!bf)return '';const d=r1(bval(A.a[x.key],x)-bf.v);return d===0?' · igual':` · ${d>0?'+':'−'}${nf(Math.abs(d),1)}`};
     body=(fl.length?`<div class="tiles">${fl.map(x=>`<div><b>${nf(bval(A.a[x.key],x),1)}<small> ${x.unit}</small></b><span>${x.label}${dl(x)}</span></div>`).join('')}</div>`:'<p class="mut">Nenhuma medida informada.</p>')+
     `<div class="prow">${POSES.map(p=>{const sh=A.shots[p.key];return `<button class="pslot ${sh?'has':''}" data-a="bgo" data-i="${BSTEPS.findIndex(x=>x.key===p.key)}" aria-label="${p.label}: ${sh?'foto escolhida':'sem foto'}. Tocar para voltar a esta pose.">${sh?`<img src="${sh.url}" alt="">`:bodyFigure(p.key,'')}<span>${p.label}${sh?'':' · sem foto'}</span></button>`}).join('')}</div>
-    <p class="sm mut">As medidas acompanham a sua conta e aparecem também no Aranda. As fotos ficam guardadas só neste aparelho.</p>`;
+    <p class="sm mut">As medidas e as fotos acompanham a sua conta, em área privada: só você vê. As medidas aparecem também no Aranda.</p>`;
     foot=`<button class="btn" data-a="bsave" ${A.busy?'disabled':''}>${A.busy?'Guardando…':'Salvar registro'}</button>`}
   openSheet(`${top}<div class="sh-b"><div><p class="xs mut eyebrow">Corpo · ${st.kind==='s'?'resumo':`${A.i+1} de ${n-1} · opcional`}</p><h2 class="j" style="font-size:24px;font-weight:600">${st.title}</h2></div>${body}${A.err?`<p class="sm" style="color:var(--pro)" role="alert">${esc(A.err)}</p>`:''}</div><div class="bfoot">${foot}</div>`,true)}
 const corpoTouched=()=>Object.values(SH.a).some(v=>v!=='')||Object.keys(SH.shots).length>0;
@@ -564,10 +567,10 @@ const ACT={
    if(!Object.keys(vals).length&&!shots.length){A.err='Informe ao menos uma medida ou uma foto.';return drawCorpo()}
    A.busy=true;A.err='';drawCorpo();const date=today();
    try{for(const p of shots)await B.ph.add(A.shots[p.key].file,date,p.key)}catch(e){A.busy=false;A.err='Não foi possível guardar a foto neste aparelho.';if(SH===A)drawCorpo();return}
-   const sent=Object.keys(vals).length?await bodySave(date,vals):(await bodySync(),true);if(SH===A)corpoEnd();toast(sent?'Registro salvo':'Sem conexão: o registro sobe para a conta quando a internet voltar.')},
+   const sent=Object.keys(vals).length?await bodySave(date,vals):(await bodySync(),true);fotosSync();if(SH===A)corpoEnd();toast(sent?'Registro salvo':'Sem conexão: o registro sobe para a conta quando a internet voltar.')},
  brec:d=>openBRec(d.k),bsnz:()=>{lsSet(BSN,addDays(today(),2));render()},
  bdel:async d=>{if(!d.sure){const b=$('[data-a="bdel"]');b.dataset.sure='1';b.textContent='Toque de novo para excluir';return}const r=bodyRecs().find(x=>x.date===d.k);if(!r)return closeSheet();
-   try{if(r.m){lsSet(BQ,bq().filter(x=>x.date!==d.k));if(B.list.some(x=>x.date===d.k))await B.api.remove(d.k);B.list=B.list.filter(x=>x.date!==d.k);lsSet(BLS,B.list)}if(r.ph.length)await B.ph.remove(r.ph.map(x=>x.id))}catch(e){return toast('Não deu para excluir agora. Verifique a internet e tente de novo.')}
+   try{if(r.m){lsSet(BQ,bq().filter(x=>x.date!==d.k));if(B.list.some(x=>x.date===d.k))await B.api.remove(d.k);B.list=B.list.filter(x=>x.date!==d.k);lsSet(BLS,B.list)}if(r.ph.length){S.kit.fdel=[...(S.kit.fdel||[]),...r.ph.map(x=>x.id)];save('kitchen');await B.ph.remove(r.ph.map(x=>x.id))}}catch(e){return toast('Não deu para excluir agora. Verifique a internet e tente de novo.')}
    closeSheet();toast('Registro excluído');bodySync()},
  go:d=>{if(d.o)OPEN[d.o]=true;go(d.v)},close:()=>closeSheet(),
  tg:d=>{OPEN[d.k]=!OPEN[d.k];render()},

@@ -1,6 +1,7 @@
 // Registro do corpo (medidas e fotos), compartilhado com o Aranda: mesma conta, mesmas tabelas, mesmas fotos.
 // Peso, gordura e cintura ficam em public.measurements (uma linha por dia); as demais circunferências, em
-// public.day_extras.data.body do mesmo dia. As fotos ficam só no aparelho, no IndexedDB "treinos" que o Aranda usa.
+// public.day_extras.data.body do mesmo dia. As fotos ficam no aparelho, no IndexedDB "treinos" que o Aranda usa, com uma
+// cópia na área privada "fotos-corpo" da conta para chegarem aos outros aparelhos.
 
 /** Medidas na ordem em que são perguntadas. `tape`: onde a fita passa na figura [cx, cy, raio]; `view`: enquadramento; `hot`: regiões destacadas. */
 export const BODY_STEPS = [
@@ -158,12 +159,51 @@ export function photoStore(user) {
       await tx('readwrite', (s) => [s.put(data, KEY(user, id)), s.put(index, INDEX(user))]);
       return id;
     },
+    /** Guarda uma foto que veio da conta, com o mesmo número que ela tem lá. */
+    async put(p, data) {
+      const index = [...(await list()).filter((x) => x.id !== p.id), { id: p.id, date: p.date, ...(p.pose ? { pose: p.pose } : {}) }];
+      await tx('readwrite', (s) => [s.put(data, KEY(user, p.id)), s.put(index, INDEX(user))]);
+    },
     async remove(ids) {
       const gone = new Set(ids);
       const index = (await list()).filter((p) => !gone.has(p.id));
       await tx('readwrite', (s) => [...ids.map((id) => s.put(null, KEY(user, id))), s.put(index, INDEX(user))]);
     },
   };
+}
+
+/* ---------- cópia das fotos na conta (área privada do Supabase, uma pasta por pessoa) ---------- */
+export const PHOTO_BUCKET = 'fotos-corpo';
+export const photoName = (p) => `${p.date}_${p.pose || 'x'}_${p.id}.jpg`;
+export function parsePhotoName(name) {
+  const m = /^(\d{4}-\d{2}-\d{2})_(front|side|back|x)_(\d+)\.jpg$/.exec(name || '');
+  return m ? { id: +m[3], date: m[1], ...(m[2] !== 'x' ? { pose: m[2] } : {}) } : null;
+}
+/** O que falta de cada lado. `deleted`: números das fotos excluídas, que não voltam nem sobem. */
+export function photoPlan(local, remote, deleted = []) {
+  const del = new Set(deleted), L = new Set(local.map((p) => p.id)), R = new Set(remote.map((p) => p.id));
+  return {
+    up: local.filter((p) => !R.has(p.id) && !del.has(p.id)),
+    down: remote.filter((p) => !L.has(p.id) && !del.has(p.id)),
+    dropLocal: local.filter((p) => del.has(p.id)),
+    dropRemote: remote.filter((p) => del.has(p.id)),
+  };
+}
+const toDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+/** Iguala as fotos do aparelho e da conta. Devolve quantas subiram e quantas desceram. */
+export async function photoSync(db, uid, store, deleted = []) {
+  const bucket = db.storage.from(PHOTO_BUCKET);
+  const listed = ok(await bucket.list(uid, { limit: 1000 }));
+  const plan = photoPlan(await store.list(), (listed || []).map((o) => parsePhotoName(o.name)).filter(Boolean), deleted);
+  if (plan.dropLocal.length) await store.remove(plan.dropLocal.map((p) => p.id));
+  if (plan.dropRemote.length) ok(await bucket.remove(plan.dropRemote.map((p) => `${uid}/${photoName(p)}`)));
+  for (const p of plan.up) {
+    const data = await store.get(p.id);
+    if (!data) continue;
+    ok(await bucket.upload(`${uid}/${photoName(p)}`, await (await fetch(data)).blob(), { contentType: 'image/jpeg', upsert: true }));
+  }
+  for (const p of plan.down) await store.put(p, await toDataUrl(ok(await bucket.download(`${uid}/${photoName(p)}`))));
+  return { up: plan.up.length, down: plan.down.length };
 }
 
 /* ---------- figura do corpo ---------- */
