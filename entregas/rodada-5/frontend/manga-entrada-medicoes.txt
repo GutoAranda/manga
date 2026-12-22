@@ -1,0 +1,20 @@
+Manga, tela de entrada com o aviso da cópia à espera. Commit fab9523. Gerado por scripts/capturar-entrada.cjs.
+12 capturas, nenhuma com mensagem temporária; contraste mínimo exigido 4,5:1; alvo de toque mínimo 44 px; sem erro no console.
+manga-entrada-cel-light-aviso.png: aviso 318x179 em 390 px; texto 14 px, contraste 11.23; botões Descartar 95x44 contraste 11.23; sobreposição: nenhuma; foco: 
+manga-entrada-cel-light-confirmacao.png: aviso 318x139 em 390 px; texto 14 px, contraste 11.23; botões Cancelar 88x44 contraste 11.23, Descartar 95x44 contraste 12.75; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (cel/light): contorno solid
+manga-entrada-cel-dark-aviso.png: aviso 318x179 em 390 px; texto 14 px, contraste 8.93; botões Descartar 95x44 contraste 8.93; sobreposição: nenhuma; foco: 
+manga-entrada-cel-dark-confirmacao.png: aviso 318x139 em 390 px; texto 14 px, contraste 8.93; botões Cancelar 88x44 contraste 8.93, Descartar 95x44 contraste 12.37; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (cel/dark): contorno solid
+manga-entrada-tab-light-aviso.png: aviso 380x159 em 820 px; texto 14 px, contraste 11.23; botões Descartar 95x44 contraste 11.23; sobreposição: nenhuma; foco: 
+manga-entrada-tab-light-confirmacao.png: aviso 380x119 em 820 px; texto 14 px, contraste 11.23; botões Cancelar 88x44 contraste 11.23, Descartar 95x44 contraste 12.75; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (tab/light): contorno solid
+manga-entrada-tab-dark-aviso.png: aviso 380x159 em 820 px; texto 14 px, contraste 8.93; botões Descartar 95x44 contraste 8.93; sobreposição: nenhuma; foco: 
+manga-entrada-tab-dark-confirmacao.png: aviso 380x119 em 820 px; texto 14 px, contraste 8.93; botões Cancelar 88x44 contraste 8.93, Descartar 95x44 contraste 12.37; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (tab/dark): contorno solid
+manga-entrada-pc-light-aviso.png: aviso 380x159 em 1280 px; texto 14 px, contraste 11.23; botões Descartar 95x44 contraste 11.23; sobreposição: nenhuma; foco: 
+manga-entrada-pc-light-confirmacao.png: aviso 380x119 em 1280 px; texto 14 px, contraste 11.23; botões Cancelar 88x44 contraste 11.23, Descartar 95x44 contraste 12.75; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (pc/light): contorno solid
+manga-entrada-pc-dark-aviso.png: aviso 380x159 em 1280 px; texto 14 px, contraste 8.93; botões Descartar 95x44 contraste 8.93; sobreposição: nenhuma; foco: 
+manga-entrada-pc-dark-confirmacao.png: aviso 380x119 em 1280 px; texto 14 px, contraste 8.93; botões Cancelar 88x44 contraste 8.93, Descartar 95x44 contraste 12.37; sobreposição: nenhuma; foco: waitkeep
+  foco por teclado (pc/dark): contorno solid
