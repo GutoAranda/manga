@@ -100,7 +100,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   c = await copia(); assert.equal(c.uid, 'u-a'); assert.ok(c.pend.includes('shop')); assert.equal((await tela()).includes('fictício'), false);
   ok('saída por outro app com alteração por enviar: a cópia fica, com dono e pendência, e a tela de entrada não mostra dado');
   // R5-07b: o que fica é só o que falta enviar, com data. Perfil, peso, alimentação e cozinha (que a conta já tem) saem.
-  assert.deepEqual(Object.keys(c).sort(), ['at', 'days', 'pend', 'shop', 'uid', 'wait']); assert.deepEqual(c.pend, ['shop']); assert.deepEqual(c.days, {});
+  assert.deepEqual(Object.keys(c).sort(), ['at', 'base', 'days', 'pend', 'shop', 'uid', 'wait', 'wiped']); assert.deepEqual(c.pend, ['shop']); assert.deepEqual(c.days, {});
   assert.equal(c.wait, 1); assert.ok(Math.abs(Date.now() - c.at) < 60000, 'a data é a de agora');
   assert.ok(JSON.stringify(c).includes('Item pendente fictício')); for (const some of ['"age"', '"kcal"', 'profile', 'weights', 'kit']) assert.equal(JSON.stringify(c).includes(some), false, `${some} não fica no aparelho`);
   ok('a cópia que espera é enxuta: só o documento por enviar (shop), o id da conta e a data; perfil, peso, dias e cozinha saíram');
