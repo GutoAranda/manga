@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
-import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, waitingCopy, waitUntil, COPY_WAIT_DAYS, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
+import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, waitingCopy, waitUntil, COPY_WAIT_DAYS, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
 const PASTAS={aranda:import.meta.env.VITE_PASTA_ARANDA,real:import.meta.env.VITE_PASTA_REAL};
@@ -76,11 +76,15 @@ function totals(k,what='entries'){const t={kcal:0,p:0,c:0,f:0,fib:0,na:0};(peek(
 let col=null,USER=null,sending=null,NOTICE='';const dirty=new Set(),touched=new Set();let flushing=false,ftimer=null;
 const pendIds=()=>[...new Set([...dirty,...touched,...(sending?[sending]:[])])];
 function cacheLocal(){if(S.example||!USER)return;try{localStorage.setItem(LS,JSON.stringify({uid:USER,pend:pendIds(),profile:S.profile,days:S.days,weights:S.weights,kit:S.kit,shop:S.shop}))}catch(e){}}
-function loadLocal(uid){let raw=null;try{raw=localStorage.getItem(LS)}catch(e){}const r=readCopy(raw,uid);
+/* WHOLE diz quais documentos a memória tem INTEIROS, vindos do aparelho: 'all' (cópia inteira, ou a conta já respondeu) ou
+   a lista dos pendentes (cópia enxuta); vazia em aparelho sem cópia. Documento fora dela abriu vazio na tela: o que a
+   pessoa registrar nele antes de a conta responder é SOMADO ao da conta (mergeLate, docs.js), nunca gravado por cima. */
+let WHOLE=new Set(),lateTold=false;
+function loadLocal(uid){WHOLE=new Set();lateTold=false;let raw=null;try{raw=localStorage.getItem(LS)}catch(e){}const r=readCopy(raw,uid);
   if(r.drop){try{localStorage.removeItem(LS)}catch(e){}
     if(r.drop==='semdono'&&r.had)NOTICE='A cópia antiga deste aparelho não dizia de que conta era e foi descartada. Seus dados vêm da conta.'
     if(r.drop==='vencida')NOTICE=`Alterações que esperavam neste aparelho há mais de ${COPY_WAIT_DAYS} dias foram descartadas sem ser enviadas. Seus dados vêm da conta.`}
-  if(r.copy){Object.assign(S,r.copy);r.pend.forEach(id=>touched.add(id))}}
+  if(r.copy){Object.assign(S,r.copy);r.pend.forEach(id=>touched.add(id));WHOLE=r.wait?new Set(r.pend):'all'}}
 /** A cópia enxuta que espera a conta (waitingCopy, em docs.js), ou null. Só lê. */
 function waiting(){try{return waitingCopy(JSON.parse(localStorage.getItem(LS)||'null'),Date.now())}catch(e){return null}}
 /** Sem sessão, a cópia do aparelho ou some ou fica enxuta: se guarda alteração por enviar, fica só com os documentos
@@ -107,7 +111,8 @@ const remote=uid=>({
 const netErr=e=>(!navigator.onLine||!e.code||/fetch/i.test(e.message||''))?{code:'unavailable'}:e;
 let connecting=false;
 async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=true;
-  const c=remote(uid);let docs;try{docs=await Promise.race([c.get(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),10000))])}catch(e){connecting=false;return}
+  const c=remote(uid);let docs;try{docs=await Promise.race([c.get(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),10000))])}catch(e){connecting=false;
+    if(uid===USER&&WHOLE!=='all'&&!lateTold){lateTold=true;toast('A conta ainda não respondeu. O que você registrar agora é somado aos seus dados quando ela responder.',7000)}return}
   connecting=false;if(uid!==USER)return; // a conta mudou enquanto a resposta vinha: o que chegou não é de quem está na tela
   docs=(Array.isArray(docs)?docs:[]).filter(d=>d&&docId(d.id)&&d.id!=='avisos');
   if(docs.length){const keep={};touched.forEach(t=>keep[t]=body(t)?clone(body(t)):null);
@@ -116,10 +121,11 @@ async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=
     docs.forEach(d=>{const b=d.data||{};if(d.id==='profile')R.profile=cleanProfile(b);else if(d.id==='weights')R.weights=cleanWeights(b);else if(d.id==='kitchen')R.kit=cleanKit(b);else if(d.id==='shop')R.shop=cleanShop(b);else R.days[d.id.slice(2)]=cleanDay(b)});
     if(S.example){S.example=false}
     Object.assign(S,R);
-    Object.entries(keep).forEach(([t,b])=>{if(t==='profile')S.profile=b;else if(t==='weights')S.weights=b?b.log:{};else if(t==='kitchen'&&b)S.kit=b;else if(t==='shop'&&b)S.shop=b;else if(t.startsWith('d-')){if(b)S.days[t.slice(2)]=b;else delete S.days[t.slice(2)]}});
+    Object.entries(keep).forEach(([t,b])=>{if(WHOLE!=='all'&&!WHOLE.has(t)&&t!=='avisos')b=mergeLate(t,body(t),b); // documento que abriu vazio: soma com o da conta
+      if(t==='profile')S.profile=b;else if(t==='weights')S.weights=b?b.log:{};else if(t==='kitchen'&&b)S.kit=b;else if(t==='shop'&&b)S.shop=b;else if(t.startsWith('d-')){if(b)S.days[t.slice(2)]=b;else delete S.days[t.slice(2)]}});
     col=c;touched.forEach(t=>dirty.add(t))}
   else{col=c;if(!S.example){['profile','weights','kitchen','shop'].forEach(x=>body(x)&&dirty.add(x));Object.keys(S.days).forEach(k=>dirty.add('d-'+k))}}
-  touched.clear();S.sync='conta';cacheLocal();flush();render();loadReal()}
+  touched.clear();WHOLE='all';S.sync='conta';cacheLocal();flush();render();loadReal()}
 /* O que o Real reservou para cada ida ao mercado: só leitura do documento `plan` de real_docs (INTEGRACAO.md do Real, R3).
    Fica só na memória: valor do Real não é guardado na cópia do Manga. Se não der para ler, a tela segue como sempre foi. */
 async function loadReal(){const u=USER;if(!u||!supabase||S.example)return;let t=null;

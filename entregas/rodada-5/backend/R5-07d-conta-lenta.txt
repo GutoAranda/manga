@@ -1,0 +1,31 @@
+Manga, R5-07d. Build com projeto fictício (VITE_SUPABASE_URL=https://ficticio.supabase.co), servido em 4802. 2026-12-22T05:35:20Z
+$ npm test
+# tests 32
+# pass 32
+# fail 0
+$ PRIMEIRO= node entregas/rodada-5/seguranca-privacidade/R5-07-manga-conta-lenta.cjs 4802   (no repositório do Real)
+1. conta antes: {"pesos":10,"compras":7,"receitas":2,"metas":2000}
+2. por enviar: ["avisos","d-2026-12-22"]
+3. cópia à espera: campos ["uid","pend","wait","at","days"] pend ["d-2026-12-22"] tamanho 124
+4. tela Hoje com a conta sem responder: "Manga As metas ainda são as padrão (2.000 kcal). Calcular as minhas ‹ Hoje, 22 de dezembro › seg 21 ter 22 qua 23 qui 24 sex 25 sáb 26 dom 27 2.000 kcal restantes 0 de 2.000 kcal Nada registrado ainda hoje. Proteína 0 / 120 g Carboidrato 0 / 225 g Gor
+   tela Você: "‹ Metas e progresso Peso Registre o peso algumas vezes por semana. A linha de tendência suaviza as oscilações do dia a dia. Registrar Avisos Escolha o que quer receber. Os avisos começam a chegar quando os horários das refeições forem definidos no plano nutric"
+   tela Compras: "Compras 0 de 0 lista vazia Incluir Atualizar com o plano Meus dias de mercado dom seg ter qua qui sex sáb Planeje as refeições e toque em “Atualizar com o plano”, ou inclua itens à mão. A lista sai separada por ida ao mercado e por setor."
+5. por enviar depois de mexer: ["d-2026-12-22","weights","avisos","shop"]
+6. conta depois: {"pesos":11,"compras":8,"receitas":2,"metas":2000} | gravações: u-a:d-2026-12-22 u-a:weights u-a:avisos u-a:shop
+ok: nada se perdeu (11 pesos, 8 itens, 2 receitas, metas)
+saida 0
+$ PRIMEIRO=1 node entregas/rodada-5/seguranca-privacidade/R5-07-manga-conta-lenta.cjs 4802   (no repositório do Real)
+variante PRIMEIRO: aparelho sem cópia nenhuma; conta antes: {"pesos":10,"compras":7,"receitas":2,"metas":2000}
+4. tela Hoje com a conta sem responder: "Manga Estes são dados de exemplo, para você ver o app cheio. Nada foi salvo. Começar do zero ‹ Hoje, 22 de dezembro › seg 21 ter 22 qua 23 qui 24 sex 25 sáb 26 dom 27 1.626 kcal restantes 374 de 2.000 kcal O que está planejado soma 1.536 kcal. Prote�
+   tela Você: "‹ Metas e progresso Peso tendência 72 kg (-0,5 em 13 dias) 71 72 73 74 8 de nov. hoje Registrar Avisos Escolha o que quer receber. Os avisos começam a chegar quando os horários das refeições forem definidos no plano nutricional. ✓ Hora de cada refeição o que e"
+   tela Compras: "Compras 0 de 0 lista vazia Incluir Atualizar com o plano Meus dias de mercado dom seg ter qua qui sex sáb Planeje as refeições e toque em “Atualizar com o plano”, ou inclua itens à mão. A lista sai separada por ida ao mercado e por setor."
+5. por enviar depois de mexer: ["profile","avisos","weights","shop"]
+6. conta depois: {"pesos":11,"compras":8,"receitas":2,"metas":2000} | gravações: u-a:profile u-a:avisos u-a:weights u-a:shop
+ok: nada se perdeu (11 pesos, 8 itens, 2 receitas, metas)
+saida 0
+$ node scripts/troca-de-conta.cjs 4802
+32 conferências passaram.
+$ node scripts/abre-sem-rede.cjs 4802
+5 conferências passaram. Pasta /, cache manga-v1. Informação: com UMA visita só, o Manga NÃO abre sem rede.
+$ node scripts/enderecos-estranhos.cjs 4802
+14 conferências passaram.

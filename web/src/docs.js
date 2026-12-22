@@ -103,7 +103,29 @@ export function readCopy(raw, uid, now = Date.now()) {
   if (!uid || o.uid !== uid) return { drop: 'outra' };
   if (o.wait && !waitingCopy(o, now)) return { drop: 'vencida' };
   const ds = {}; for (const k of Object.keys(obj(o.days) ? o.days : {})) if (isDate(k)) ds[k] = cleanDay(o.days[k]);
-  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId) };
+  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId), wait: !!o.wait };
+}
+
+/**
+ * Junta o documento da conta (`remote`) com o que a pessoa registrou no aparelho ANTES de a conta responder (`local`),
+ * quando o aparelho não tinha esse documento inteiro: cópia enxuta (só o que faltava enviar) ou aparelho sem cópia.
+ * Nesses casos a tela abriu com o documento vazio, e gravar `local` por cima apagava o que a conta tinha: a pessoa
+ * registrava 1 peso e sobrava 1 de 11 (R5-07d, achado do Léo). Aqui nada da conta sai: o que é novo entra, e no que os
+ * dois têm (mesmo dia de peso, mesmo id de item) vale o do aparelho, que é o mais recente.
+ * - weights: os dias dos dois; shop, kitchen e dia: listas juntadas por id; água do dia: a do aparelho, se houver;
+ * - profile: os campos da conta, com os do aparelho por cima (quem só saiu do dia de exemplo não apaga as metas).
+ * `local` vazio devolve `remote` (nunca apaga a conta por engano); `remote` vazio devolve `local`. Não altera nenhum dos dois.
+ */
+export function mergeLate(id, remote, local) {
+  if (!obj(local)) return obj(remote) ? remote : null;
+  if (!obj(remote)) return local;
+  const byId = (a, b) => { const m = new Map(); let n = 0; for (const x of [...arr(a), ...arr(b)]) if (obj(x)) m.set(typeof x.id === 'string' && x.id ? x.id : `sem-id-${n++}`, x); return [...m.values()]; };
+  if (id === 'weights') return { log: { ...(obj(remote.log) ? remote.log : {}), ...(obj(local.log) ? local.log : {}) } };
+  if (id === 'shop') return { ...remote, ...local, items: byId(remote.items, local.items) };
+  if (id === 'kitchen') return { ...remote, ...local, recipes: byId(remote.recipes, local.recipes), stock: byId(remote.stock, local.stock), products: byId(remote.products, local.products) };
+  if (id === 'profile') return { ...remote, ...local };
+  if (typeof id === 'string' && id.startsWith('d-')) return { ...remote, ...local, entries: byId(remote.entries, local.entries), plan: byId(remote.plan, local.plan), water: local.water || remote.water || 0 };
+  return local;
 }
 
 /** Por quantos dias a cópia com alteração por enviar espera, no aparelho, a mesma conta voltar. */

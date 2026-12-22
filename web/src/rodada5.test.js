@@ -56,3 +56,52 @@ test('R5-07c: o guardião de arquivos só guarda como página a resposta que é 
   let respondeu = false; ouvintes.fetch({ request: { url: 'https://site.exemplo/real/', method: 'GET', mode: 'navigate' }, respondWith: () => { respondeu = true; } });
   assert.equal(respondeu, false);
 });
+
+// R5-07d (achado do Léo, perda de dado de saúde): alteração feita antes de a conta responder, num documento que o aparelho
+// não tinha inteiro (cópia enxuta ou aparelho sem cópia), é somada ao documento da conta, não gravada por cima.
+// De ponta a ponta: entregas/rodada-5/seguranca-privacidade/R5-07-manga-conta-lenta.cjs do Real, com e sem PRIMEIRO=1.
+test('R5-07d: mergeLate soma o que foi registrado antes de a conta responder; nada da conta se perde', async () => {
+  const { mergeLate, readCopy } = await import('./docs.js');
+  // Pesos: a conta tem 10, a pessoa registrou 1 (o de hoje). Ficam 11. Antes sobrava 1.
+  const log = {}; for (let i = 1; i <= 10; i++) log[`2026-10-${String(i).padStart(2, '0')}`] = 70 + i / 10;
+  const w = mergeLate('weights', { log }, { log: { '2026-12-22': 71.5 } });
+  assert.equal(Object.keys(w.log).length, 11); assert.equal(w.log['2026-12-22'], 71.5); assert.equal(w.log['2026-10-03'], 70.3);
+  assert.equal(mergeLate('weights', { log }, { log: { '2026-10-03': 69 } }).log['2026-10-03'], 69, 'mesmo dia: vale o do aparelho');
+  // Compras: 7 na conta, 1 nova. Ficam 8. Item com o mesmo id: vale o do aparelho, sem duplicar.
+  const items = Array.from({ length: 7 }, (_, i) => ({ id: `i${i}`, name: `Item fictício ${i}`, done: false }));
+  const sh = mergeLate('shop', { items }, { items: [{ id: 'novo', name: 'Item novo fictício', done: false }] });
+  assert.equal(sh.items.length, 8); assert.deepEqual(sh.items.map((i) => i.id), ['i0', 'i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'novo']);
+  assert.equal(mergeLate('shop', { items }, { items: [{ id: 'i2', name: 'Item fictício 2', done: true }] }).items.length, 7);
+  assert.equal(mergeLate('shop', { items }, { items: [{ id: 'i2', name: 'Item fictício 2', done: true }] }).items.find((i) => i.id === 'i2').done, true);
+  // Cozinha: 2 receitas viram 3 (caso 4 do Léo). Metas: sair do dia de exemplo não volta as metas ao padrão (caso 2).
+  const kit = { recipes: [{ id: 'r1' }, { id: 'r2' }], stock: [{ id: 's1' }], products: [] };
+  const k = mergeLate('kitchen', kit, { recipes: [{ id: 'r3' }], stock: [], products: [{ id: 'p1' }] });
+  assert.deepEqual([k.recipes.length, k.stock.length, k.products.length], [3, 1, 1]);
+  assert.deepEqual(mergeLate('profile', { started: true, t: { kcal: 2000 }, sex: 'f' }, { started: true }), { started: true, t: { kcal: 2000 }, sex: 'f' });
+  assert.equal(mergeLate('profile', { started: true, t: { kcal: 2000 } }, { started: true, t: { kcal: 1800 } }).t.kcal, 1800, '"Calcular as minhas" feito antes de a conta responder vale');
+  // Dia: refeições e plano juntados por id; a água do aparelho vale se houver.
+  const d = mergeLate('d-2026-12-22', { entries: [{ id: 'a' }], plan: [{ id: 'p' }], water: 500 }, { entries: [{ id: 'b' }], plan: [], water: 0 });
+  assert.deepEqual([d.entries.map((e) => e.id), d.plan.length, d.water], [['a', 'b'], 1, 500]);
+  assert.equal(mergeLate('d-2026-12-22', { entries: [], plan: [], water: 500 }, { entries: [], plan: [], water: 750 }).water, 750);
+  // Invariante: nenhum id da conta some, para qualquer coisa que venha do aparelho.
+  for (const local of [{ items: [] }, { items: null }, { items: 'x' }, {}, { items: [null, 7, 'x', { name: 'sem id' }, { name: 'sem id 2' }] }]) {
+    const r = mergeLate('shop', { items }, local); for (const i of items) assert.ok(r.items.some((x) => x.id === i.id), JSON.stringify(local));
+  }
+  assert.equal(mergeLate('shop', { items }, { items: [{ name: 'sem id' }, { name: 'sem id 2' }] }).items.length, 9, 'item sem id não engole outro');
+  // Bordas e entrada hostil: aparelho sem nada devolve a conta (não apaga); conta sem nada devolve o aparelho; não altera as entradas.
+  for (const lixo of [null, undefined, 7, 'x', []]) { assert.deepEqual(mergeLate('weights', { log }, lixo), { log }); assert.deepEqual(mergeLate('shop', lixo, { items: [] }), { items: [] }); }
+  assert.equal(mergeLate('profile', null, null), null); assert.equal(mergeLate('weights', [], 'x'), null);
+  assert.deepEqual(mergeLate('weights', { log: 'x' }, { log: null }), { log: {} });
+  const sujo = mergeLate('weights', { log: JSON.parse('{"__proto__":{"x":1},"2026-10-01":70}') }, { log: { '2026-12-22': 71 } });
+  assert.equal(({}).x, undefined, 'chave __proto__ vinda da conta não contamina'); assert.equal(sujo.log['2026-12-22'], 71);
+  assert.equal(Object.keys(log).length, 10); assert.equal(items.length, 7);
+  // A cópia lida diz se era enxuta (wait): é o que decide quais documentos a memória tem inteiros.
+  assert.equal(readCopy(JSON.stringify({ uid: 'u-a', pend: [], profile: null, days: {}, weights: {} }), 'u-a').wait, false);
+  assert.equal(readCopy(JSON.stringify({ uid: 'u-a', pend: ['d-2026-12-22'], wait: 1, at: Date.now(), days: { '2026-12-22': { entries: [], plan: [], water: 250 } } }), 'u-a').wait, true);
+});
+test('R5-07d: o app (app.js) soma o documento que abriu vazio em vez de gravar por cima, e só o que não veio inteiro do aparelho', () => {
+  assert.match(app, /if\(WHOLE!=='all'&&!WHOLE\.has\(t\)&&t!=='avisos'\)b=mergeLate\(t,body\(t\),b\)/);
+  assert.match(app, /WHOLE=r\.wait\?new Set\(r\.pend\):'all'/, 'cópia inteira: tudo; cópia enxuta: só os pendentes');
+  assert.match(app, /function loadLocal\(uid\)\{WHOLE=new Set\(\)/, 'aparelho sem cópia: nada');
+  assert.match(app, /touched\.clear\(\);WHOLE='all'/, 'depois que a conta responde, a memória tem tudo');
+});
