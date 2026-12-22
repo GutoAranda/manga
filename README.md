@@ -41,6 +41,38 @@ está fora da TACO, os valores ("valores estimados").
 
 `web/.env` traz a URL e a chave **pública** do Supabase (as mesmas do Aranda). Nunca coloque a chave secreta no código.
 
+## Junto com o Aranda e o Real
+
+Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa pasta. O contrato completo está no
+`INTEGRACAO.md` do repositório do Real. Do lado do Manga:
+
+- **Valor reservado no Real** (só leitura): a lista de compras lê o documento `plan` de `real_docs` e mostra, por ida ao
+  mercado, quanto o Real reservou (item com `src: "manga"` e `ref` igual à data da ida). O Manga nunca grava em
+  `real_docs`, e o valor lido fica só na memória. Se a leitura falhar, a lista funciona como sempre.
+- **Quanto custou** (opcional): com todos os itens de uma ida comprados, aparece o campo "Quanto custou?". O valor vai
+  para o próprio documento `shop`, no campo `spent` (número, em reais) de **um** item comprado daquela ida; os outros
+  ficam sem o campo. O Real soma os `spent` da data e sugere o valor no lançamento. Ida sem valor não grava nada.
+  Versões antigas do Manga não conhecem o campo e o mantêm como está. Sem tabela nova nem SQL.
+- **Cópia do aparelho** (`localStorage["manga:v1"]`): leva o id da conta (`uid`) e os documentos ainda não enviados
+  (`pend`). Só a mesma conta lê a cópia; de outra conta ou sem dono (versão antiga) ela é descartada. "Sair" encerra a
+  sessão só neste aparelho e apaga a cópia (avisa antes se há algo por enviar). Se a sessão for encerrada por outro app
+  do mesmo endereço, a cópia só fica se houver alteração por enviar, esperando a mesma conta. O Manga não toca nas
+  chaves dos outros apps.
+- **Arquivos guardados** (`web/public/sw.js`): só apaga caches com o prefixo `manga-` e só atende a pasta do Manga.
+- **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
+  Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
+- **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
+  (`VITE_PASTA_ARANDA`, `VITE_PASTA_REAL`, por exemplo `/real/`). Vazio, o atalho não é desenhado.
+
+Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios; nada sai para a internet). Com
+`npm run build` feito e `npx vite preview web --port 4881` rodando:
+
+```bash
+node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia, `spent`, escape
+node scripts/caches-vizinhos.cjs 4881  # o guardião de arquivos não apaga cache de vizinho
+node scripts/capturar.cjs 4881 depois  # capturas em 3 tamanhos e 2 temas (pasta shots/)
+```
+
 ## Desenvolvimento
 
 ```bash
@@ -52,6 +84,8 @@ npm test
 ## Estrutura
 
 - `web/src/app.js`: telas, plano, cozinha, compras e sincronização.
+- `web/src/docs.js`: formato dos documentos, cópia do aparelho, valor pago da ida e leitura da reserva do Real (com testes).
+- `web/src/irmaos.js`: atalhos para o Aranda e o Real.
 - `web/src/taco.js`: tabela TACO e medidas caseiras.
 - `web/src/barcode.js`: câmera e consulta ao Open Food Facts.
 - `supabase/`: SQL da tabela e das regras de segurança; `functions/estimar/` é a função que chama o Claude.

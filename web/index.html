@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Política de conteúdo: só roda script do próprio site (o trecho em linha entra pelo hash: se mudar, rode
+         "node scripts/csp-hash.cjs --gravar"); a rede só fala com o próprio site, com o projeto Supabase e com o
+         Open Food Facts (código de barras). Foto do prato escolhida aparece por endereço blob:. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-C/b+dft+Pd8FOGoHGPirpijy1p5SLgAZs9/KZb1A/7Q='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' %VITE_SUPABASE_URL% https://world.openfoodfacts.org; media-src 'self' blob: mediastream:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
     <meta name="theme-color" content="#FFF7E6" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />

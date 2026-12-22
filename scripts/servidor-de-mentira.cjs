@@ -1,0 +1,75 @@
+// Supabase de mentira, em memória, para os roteiros de conferência (nenhuma requisição sai para a internet).
+// Contas e dados são fictícios. Uso: const srv = criar(); await ctx.route('**/*', srv.handler);
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const CONTAS = { 'a@exemplo.test': 'u-a', 'b@exemplo.test': 'u-b' };
+const sessao = (uid) => ({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, role: 'authenticated', exp: 4102444800, aud: 'authenticated' })}.x`, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: `r-${uid}`, user: { id: uid, aud: 'authenticated', role: 'authenticated', email: Object.keys(CONTAS).find((e) => CONTAS[e] === uid) } });
+const quem = (req) => { try { return JSON.parse(Buffer.from((req.headers().authorization || '').split('.')[1], 'base64url').toString()).sub; } catch (e) { return null; } };
+
+function criar() {
+  const srv = {
+    manga: { 'u-a': new Map(), 'u-b': new Map() }, // manga_docs de cada conta: id -> data
+    real: { 'u-a': new Map(), 'u-b': new Map() }, // real_docs de cada conta (o Manga só lê)
+    semRede: false, // gravação em manga_docs falha como rede caída
+    realFora: false, // a leitura de real_docs falha (tabela ausente)
+    semTrava: [], // consultas que chegaram sem user_id = dono da sessão
+    escritasNoReal: [], // qualquer coisa que não seja GET em real_docs
+    paraFora: [], // pedidos a outros endereços
+    saidas: [], // pedidos de saída (a consulta diz o alcance: scope=local)
+    gravacoes: [], // ids gravados ou apagados em manga_docs, na ordem
+  };
+  srv.handler = async (route) => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return route.continue();
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+    if (url.pathname.startsWith('/auth/v1/token')) { const b = req.postDataJSON() || {}; const uid = CONTAS[b.email] || String(b.refresh_token || '').slice(2); return srv.manga[uid] ? json(200, sessao(uid)) : json(400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'x' }); }
+    if (url.pathname.startsWith('/auth/v1/logout')) srv.saidas.push(url.search);
+    if (url.pathname.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' }, body: '' });
+    const uid = quem(req);
+    if (url.pathname.startsWith('/auth/v1/')) return json(200, sessao(uid).user);
+    if (!srv.manga[uid]) return json(401, { message: 'sem sessão' });
+    const q = url.searchParams, eq = (k) => ((q.get(k) || '').startsWith('eq.') ? q.get(k).slice(3) : null), id = eq('id');
+    if (url.pathname === '/rest/v1/real_docs') {
+      if (req.method() !== 'GET') { srv.escritasNoReal.push(`${req.method()} ${url.search}`); return json(403, { message: 'só leitura' }); }
+      if (srv.realFora) return json(404, { code: '42P01', message: 'relation "real_docs" does not exist' });
+      if (eq('user_id') !== uid) srv.semTrava.push(`GET real_docs ${url.search}`);
+      const rows = [...srv.real[uid].entries()].filter(([k]) => !id || k === id).map(([k, data]) => ({ id: k, data }));
+      return (req.headers().accept || '').includes('vnd.pgrst.object') ? (rows.length === 1 ? json(200, rows[0]) : json(406, { code: 'PGRST116', message: 'sem linha' })) : json(200, rows);
+    }
+    if (url.pathname !== '/rest/v1/manga_docs') { srv.paraFora.push(`${req.method()} ${url.href}`); return route.abort(); }
+    const table = srv.manga[uid];
+    if (req.method() === 'GET') { if (eq('user_id') !== uid) srv.semTrava.push(`GET manga_docs ${url.search}`); return json(200, [...table.entries()].map(([k, data]) => ({ id: k, data }))); }
+    if (srv.semRede) return route.abort('internetdisconnected');
+    if (req.method() === 'POST') { const b = req.postDataJSON(); if (b.user_id !== uid) srv.semTrava.push(`POST ${b.id} com user_id ${b.user_id}`); table.set(b.id, b.data); srv.gravacoes.push(`${uid}:${b.id}`); return json(201, []); }
+    if (req.method() === 'DELETE') { if (eq('user_id') !== uid) srv.semTrava.push(`DELETE manga_docs ${url.search}`); table.delete(id); srv.gravacoes.push(`${uid}:-${id}`); return json(200, []); }
+    return route.abort();
+  };
+  return srv;
+}
+
+/** Datas no fuso do aparelho, como o app. */
+const pad = (n) => String(n).padStart(2, '0');
+const dia = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+/** Conta A fictícia: metas, uma ida ao mercado de hoje já toda comprada e outra daqui a 3 dias, com reserva no Real. */
+function contaExemplo(srv, uid = 'u-a') {
+  const hoje = dia(0), depois = dia(3);
+  srv.manga[uid].set('profile', { started: true, sex: 'f', age: 30, h: 165, w: 65, act: 1.375, goal: 0, tdee: null, t: { kcal: 2000, p: 104, c: 261, f: 60, fib: 28, water: 2250, base: 2000, floored: false } });
+  srv.manga[uid].set('shop', { items: [
+    { id: 's1', name: 'Arroz fictício', qty: '1 kg', cat: 'm', done: true, src: 'plano', when: hoje },
+    { id: 's2', name: 'Feijão inventado', qty: '500 g', cat: 'm', done: true, src: 'plano', when: hoje },
+    { id: 's3', name: 'Banana de exemplo', qty: '6 un (420 g)', cat: 'h', done: true, src: 'plano', when: hoje },
+    { id: 's4', name: 'Frango de mentira', qty: '1,2 kg', cat: 'a', done: false, src: 'plano', when: depois },
+    { id: 's5', name: 'Brócolis de teste', qty: '640 g', cat: 'h', done: false, src: 'plano', when: depois },
+    { id: 's6', name: 'Iogurte imaginário', qty: '680 g', cat: 'l', done: true, src: 'plano', when: depois },
+    { id: 's7', name: 'Papel-toalha', qty: '', cat: 'o', done: false, src: 'manual' },
+  ] });
+  srv.real[uid].set('plan', { items: [
+    { id: 'p1', src: 'manga', ref: hoje, name: 'Ida ao mercado', d: hoje, v: 260, g: 'mercado', n: 3, done: true },
+    { id: 'p2', src: 'manga', ref: depois, name: 'Ida ao mercado', d: depois, v: 310.5, g: 'mercado', n: 3, done: false },
+    { id: 'p3', src: 'livre', name: 'Presente fictício', d: depois, v: 80, g: 'lazer' },
+  ] });
+  return { hoje, depois };
+}
+
+module.exports = { criar, contaExemplo, dia, CONTAS };

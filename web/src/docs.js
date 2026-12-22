@@ -1,0 +1,169 @@
+// Regras de dados do Manga que não dependem da tela: o formato de cada documento, a cópia guardada no aparelho,
+// a ida ao mercado (valor pago) e a leitura do que o Real reservou. Tudo função pura, com teste em docs.test.js.
+
+export const MAX_MONEY = 9999999.99;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const isDate = (s) => typeof s === 'string' && DATE.test(s);
+const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const arr = (v) => (Array.isArray(v) ? v : []);
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+const numv = (v, min = 0, max = 1e7) => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : 0; };
+/** Identificador: só letras, números e - _ . : (é o que o app gera). Entra em atributo de HTML, então nada além disso passa. */
+const idv = (v) => str(v, 64).replace(/[^A-Za-z0-9_.:-]/g, '');
+const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+export const validSpent = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_MONEY;
+
+/* ---------- formato dos documentos ----------
+   Tudo que vem de fora (a conta e a cópia do aparelho) passa por aqui antes de chegar à tela: número vira número,
+   texto é cortado, identificador perde o que não é de identificador, campo desconhecido não entra. Nada é recusado
+   por inteiro: o que dá para aproveitar fica. */
+const MEALS = ['cafe', 'almoco', 'lanche', 'jantar'];
+const CATS = ['h', 'a', 'l', 'm', 'p', 'b', 'c', 'o'];
+const NUT = ['kcal', 'p', 'c', 'f', 'fib', 'na'];
+const nutv = (e, o = {}) => { NUT.forEach((k) => { o[k] = numv(e[k], 0, 1e6); }); return o; };
+
+function entry(e, i) {
+  if (!obj(e)) return null;
+  const o = nutv(e, { id: idv(e.id) || 'e' + i, meal: MEALS.includes(e.meal) ? e.meal : '', name: str(e.name, 120), g: numv(e.g, 0, 1e5), por: str(e.por, 80) });
+  if (e.rid != null) { o.rid = idv(e.rid); if (e.pn != null) o.pn = numv(e.pn, 0, 1000); }
+  if (typeof e.fn === 'string') o.fn = str(e.fn, 120);
+  if (e.taco != null) o.taco = Math.round(numv(e.taco, 0, 1e5));
+  if (e.est) o.est = 1;
+  if (e.estq) o.estq = 1;
+  return o;
+}
+const list = (v, f) => arr(v).map(f).filter(Boolean);
+
+export function cleanDay(b) { b = obj(b) ? b : {}; return { entries: list(b.entries, entry), plan: list(b.plan, entry), water: numv(b.water, 0, 20000) }; }
+
+export function cleanProfile(b) {
+  if (!obj(b)) return null;
+  const o = { started: !!b.started };
+  if (b.sex === 'm' || b.sex === 'f') o.sex = b.sex;
+  [['age', 0, 130], ['h', 0, 260], ['w', 0, 400], ['act', 1, 2.5], ['goal', -2000, 2000]].forEach(([k, lo, hi]) => { if (b[k] != null) o[k] = numv(b[k], lo, hi); });
+  if (b.tdee != null) o.tdee = numv(b.tdee, 0, 20000) || null;
+  if (obj(b.t) && numv(b.t.kcal) > 0) o.t = { kcal: numv(b.t.kcal, 1, 20000), p: numv(b.t.p, 0, 2000), c: numv(b.t.c, 0, 5000), f: numv(b.t.f, 0, 2000), fib: numv(b.t.fib, 0, 500), water: numv(b.t.water, 0, 20000), base: numv(b.t.base, 0, 20000), floored: !!b.t.floored };
+  return o;
+}
+
+export function cleanWeights(b) {
+  const o = {}, log = obj(b) && obj(b.log) ? b.log : {};
+  for (const k of Object.keys(log)) { const v = numv(log[k], 0, 1000); if (isDate(k) && v > 0) o[k] = v; }
+  return o;
+}
+
+const days = (v) => [...new Set(arr(v).map((x) => Math.round(numv(x, -1, 7))).filter((x) => x >= 0 && x <= 6))];
+export function cleanKit(b) {
+  b = obj(b) ? b : {};
+  const o = {
+    recipes: list(b.recipes, (r, i) => (obj(r) ? { id: idv(r.id) || 'u-' + i, name: str(r.name, 80), y: Math.max(1, Math.round(numv(r.y, 1, 1000))), ing: arr(r.ing).filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [str(x[0], 120), numv(x[1], 0, 1e5)]), ...(r.custom ? { custom: 1 } : {}) } : null)),
+    stock: list(b.stock, (s, i) => (obj(s) ? { id: idv(s.id) || 's' + i, rid: idv(s.rid), name: str(s.name, 120), left: numv(s.left, 0, 1000), made: isDate(s.made) ? s.made : '2000-01-01', loc: s.loc === 'frz' ? 'frz' : 'gel', per: nutv(obj(s.per) ? s.per : {}, { g: numv(obj(s.per) ? s.per.g : 0, 0, 1e5) }) } : null)),
+    products: list(b.products, (p, i) => (obj(p) ? { id: idv(p.id) || 'p-' + i, name: str(p.name, 80) || 'Produto', k: numv(p.k, 0, 1e4), p: numv(p.p, 0, 1e4), c: numv(p.c, 0, 1e4), f: numv(p.f, 0, 1e4), fb: numv(p.fb, 0, 1e4), na: numv(p.na, 0, 1e6), pg: numv(p.pg, 0, 1e5) || 100, pk: numv(p.pk, 0, 1e5), ean: str(p.ean, 20).replace(/\D/g, ''), ...(CATS.includes(p.cat) ? { cat: p.cat } : {}) } : null)),
+  };
+  if (obj(b.rt)) {
+    const rt = {}, cook = days(b.rt.cook), shop = days(b.rt.shop);
+    if (cook.length) rt.cook = cook;
+    if (shop.length) rt.shop = shop;
+    if (obj(b.rt.av)) { rt.av = {}; for (const k of Object.keys(b.rt.av)) if (/^[a-z]{1,12}$/.test(k)) rt.av[k] = !!b.rt.av[k]; }
+    o.rt = rt;
+  }
+  return o;
+}
+
+/** Item da lista de compras. `when` (data da ida) e `spent` (quanto custou a ida, em reais) são opcionais. */
+function shopItem(i, n) {
+  if (!obj(i)) return null;
+  const o = { id: idv(i.id) || 'i' + n, name: str(i.name, 80), qty: str(i.qty, 40), cat: CATS.includes(i.cat) ? i.cat : 'o', done: !!i.done, src: i.src === 'plano' ? 'plano' : 'manual' };
+  if (isDate(i.when)) o.when = i.when;
+  if (validSpent(i.spent)) o.spent = r2(i.spent);
+  return o;
+}
+export function cleanShop(b) { return { items: list(obj(b) ? b.items : [], shopItem) }; }
+
+/** Ids de documento que o Manga grava na conta. */
+export const docId = (id) => typeof id === 'string' && (['profile', 'weights', 'kitchen', 'shop', 'avisos'].includes(id) || (id.startsWith('d-') && isDate(id.slice(2))));
+
+/* ---------- cópia do aparelho (localStorage "manga:v1") ----------
+   A cópia leva o id da conta que a gravou (`uid`) e os documentos alterados que ainda não chegaram à conta (`pend`).
+   Só a mesma conta lê a cópia. Cópia de outra conta, ou sem dono (de versão antiga), é descartada. */
+const hasData = (o) => !!(o.profile || Object.keys(o.days || {}).length || Object.keys(o.weights || {}).length || (o.shop?.items || []).length || (o.kit?.stock || []).length || (o.kit?.recipes || []).length || (o.kit?.products || []).length);
+
+/**
+ * Lê a cópia para a conta `uid`. Devolve { copy, pend } quando a cópia é dela, ou { drop } com o motivo:
+ * 'outra' (é de outra conta), 'semdono' (versão antiga; `had` diz se havia dado dentro) ou 'ruim' (não é o que o app grava).
+ */
+export function readCopy(raw, uid) {
+  if (raw == null) return {};
+  let o; try { o = JSON.parse(raw); } catch (e) { return { drop: 'ruim' }; }
+  if (!obj(o)) return { drop: 'ruim' };
+  if (typeof o.uid !== 'string' || !o.uid) return { drop: 'semdono', had: hasData(o) };
+  if (!uid || o.uid !== uid) return { drop: 'outra' };
+  const ds = {}; for (const k of Object.keys(obj(o.days) ? o.days : {})) if (isDate(k)) ds[k] = cleanDay(o.days[k]);
+  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId) };
+}
+
+/** A cópia guarda alteração que ainda não foi enviada? Só conta se tiver dono; "avisos" sozinho não conta (é recalculado). */
+export function copyPending(raw) {
+  try { const o = JSON.parse(raw || 'null'); return obj(o) && typeof o.uid === 'string' && !!o.uid && arr(o.pend).some((id) => docId(id) && id !== 'avisos'); } catch (e) { return false; }
+}
+
+/* ---------- ida ao mercado ----------
+   Uma ida = os itens com a mesma data na tela. O valor pago fica no próprio documento `shop`, no campo opcional
+   `spent` de UM item comprado da ida (os outros ficam sem o campo). É o formato combinado com o Real (INTEGRACAO.md, R4),
+   que soma os `spent` da mesma data. Versão antiga do Manga não conhece o campo e o mantém como está. */
+
+/** Data em que o item aparece na tela: ida vencida conta como hoje; sem data, ''. */
+export const tripKey = (i, today) => (i.when ? (i.when < today ? today : i.when) : '');
+/** Quanto custou a ida (soma dos `spent` dos itens), ou null se ninguém informou. */
+export function tripSpent(items) { let t = null; for (const i of items) if (validSpent(i.spent)) t = r2((t || 0) + i.spent); return t == null ? null : Math.min(t, MAX_MONEY); }
+/** A ida está concluída: tem data, tem item e todos foram comprados. */
+export const tripDone = (items) => items.length > 0 && items.every((i) => i.done);
+/** Grava (ou apaga, com v = null) o valor pago da ida: fica em um item comprado só. Devolve true se algo mudou. */
+export function setTripSpent(items, v) {
+  const before = JSON.stringify(items.map((i) => i.spent ?? null));
+  items.forEach((i) => { delete i.spent; });
+  // Fica no item comprado de data mais recente: é a data que o Real usa para a ida.
+  const holder = items.filter((i) => i.done).sort((a, b) => (a.when > b.when ? -1 : a.when < b.when ? 1 : 0))[0];
+  if (v != null && validSpent(v) && holder) holder.spent = r2(v);
+  return before !== JSON.stringify(items.map((i) => i.spent ?? null));
+}
+/** Depois de marcar ou desmarcar um item: o valor pago nunca fica em item por comprar. Passa para outro comprado da ida ou sai. */
+export function keepSpentOnBought(items) {
+  if (!items.some((i) => !i.done && i.spent != null)) return false;
+  const total = tripSpent(items);
+  setTripSpent(items, total);
+  return true;
+}
+
+/** Lê "243,90", "1.234,56", "243.9" ou "R$ 243,90". Devolve o número, null para vazio, ou NaN se não é um valor aceito. */
+export function parseMoney(text) {
+  let s = String(text ?? '').replace(/R\$/i, '').replace(/\s/g, '');
+  if (!s) return null;
+  if (!/^\d[\d.,]*$/.test(s)) return NaN;
+  if (s.includes(',')) { if ((s.match(/,/g) || []).length > 1) return NaN; s = s.replace(/\./g, '').replace(',', '.'); }
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  else if ((s.match(/\./g) || []).length > 1) return NaN;
+  const v = r2(Number(s));
+  return validSpent(v) ? v : NaN;
+}
+export const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/* ---------- o que o Real reservou (só leitura) ----------
+   Documento `plan` de real_docs: item com src "manga" e `ref` = data da ida (INTEGRACAO.md, R3). `v` é o valor
+   reservado; `entry` preenchido quer dizer que a compra já foi lançada no Real; `skip` é "não gastei". */
+export function realTrips(plan) {
+  const out = {};
+  for (const p of arr(obj(plan) ? plan.items : [])) {
+    if (!obj(p) || p.src !== 'manga' || !isDate(p.ref) || p.skip || !validSpent(p.v)) continue;
+    const t = out[p.ref] || (out[p.ref] = { v: 0, launched: false });
+    t.v = r2(t.v + p.v); if (p.entry) t.launched = true;
+  }
+  return out;
+}
+/** Reserva do Real para as datas de uma ida da tela: { v, launched } ou null se o Real não reservou nada. */
+export function reservedFor(trips, items) {
+  if (!trips) return null;
+  let v = 0, n = 0, launched = true;
+  for (const w of new Set(items.map((i) => i.when).filter(Boolean))) if (trips[w]) { v = r2(v + trips[w].v); n++; if (!trips[w].launched) launched = false; }
+  return n ? { v, launched } : null;
+}

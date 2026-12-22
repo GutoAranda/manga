@@ -118,6 +118,13 @@ label.f .inp{color:var(--ink);font-size:16px}
 .ck.done i{background:var(--ok);border-color:var(--ok)}
 .ck.done .nm{text-decoration:line-through;color:var(--mut)}
 .ck .nm{flex:1}
+/* ida ao mercado: reserva do Real e valor pago */
+.trip{gap:8px}.trip .big{font:500 22px var(--disp);font-variant-numeric:tabular-nums}
+.trip-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.trip-r b{color:var(--ink);font-weight:500}
+.trip-r .link{min-height:44px;display:inline-flex;align-items:center;margin:-12px 0}
+.tag.real{background:var(--ok-s);color:var(--ink)}
+/* atalhos para os apps irmãos */
+a.it{color:inherit;text-decoration:none}
 /* semana */
 .dayc{gap:4px;padding:12px 16px}
 .pm{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--bd)}
@@ -126,7 +133,7 @@ label.f .inp{color:var(--ink);font-size:16px}
 .pchip{background:var(--sf2);border-radius:12px;padding:6px 10px;font-size:14px;text-align:left;min-height:34px}
 .pchip.done{background:var(--ok-s)}
 svg text{font-family:var(--ui);fill:var(--mut);font-size:11px}
-#toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:99px;font-size:14px;z-index:9;white-space:nowrap}
+#toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:22px;font-size:14px;z-index:9;width:max-content;max-width:calc(100% - 32px);text-align:center}
 #toast[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 /* entrada e leitor de código */
