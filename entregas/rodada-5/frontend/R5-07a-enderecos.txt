@@ -1,0 +1,30 @@
+R5-07a (Manga): endereço estranho. Gerado em 2026-12-22T03:34:27Z. Build com projeto fictício, Supabase de mentira.
+
+== ANTES (commit 2807c74): texto da tela ao mudar o endereço
+#constructor -> "[object Object]" erros: 0
+#__proto__ -> "Manga\n‹\nHoje, 22 de dezembro\n›\nseg\n21\nter\n22\nqua\n23\nqui\n24\ns" erros: 1
+#valueOf -> "Manga\n‹\nHoje, 22 de dezembro\n›\nseg\n21\nter\n22\nqua\n23\nqui\n24\ns" erros: 2
+#toString -> "[object Undefined]" erros: 2
+
+== DEPOIS: node scripts/enderecos-estranhos.cjs 4872
+ok 1. sem sessão, mudar o endereço não tira a tela de entrada nem mostra a barra do app
+ok 2. entrar com o endereço em #constructor: cai em Hoje e o endereço vira #hoje
+ok 3. #constructor: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 4. #__proto__: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 5. #valueOf: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 6. #toString: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 7. #hasOwnProperty: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 8. #isPrototypeOf: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 9. #nao-existe: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 10. #%: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 11. #/hoje: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 12. #Hoje: abrindo direto e mudando com o app aberto, cai em Hoje sem erro
+ok 13. botão com ação ou destino de nome interno (constructor, __proto__, valueOf, toString): nada quebra e a tela é Hoje
+ok 14. as cinco telas de verdade seguem abrindo pelo endereço
+
+14 conferências passaram.
+
+== npm test
+# tests 26
+# pass 26
+# fail 0

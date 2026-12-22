@@ -63,7 +63,7 @@ function recItem(r){ // receita como item da busca (por 100 g + medida "porção
 const prodItem=p=>({n:p.name,cat:p.cat||'b',k:p.k,p:p.p,c:p.c,f:p.f,fb:p.fb||0,na:p.na||0,m:p.pk?[['embalagem',p.pk],...(p.pg&&p.pg!==p.pk?[['porção',p.pg]]:[])]:[['porção',p.pg||100]],prod:1,ean:p.ean||''});
 const byEAN=e=>e?(S.kit.products||[]).find(p=>p.ean===e):null;
 const catalog=()=>recipes().map(recItem).concat((S.kit.products||[]).map(prodItem),FOODS);
-const findFood=n=>FM[n]||(S.kit.products||[]).map(prodItem).find(p=>p.n===n);
+const findFood=n=>(Object.hasOwn(FM,n)?FM[n]:null)||(S.kit.products||[]).map(prodItem).find(p=>p.n===n);
 const nut=(it,g)=>({kcal:r1(it.k*g/100),p:r1(it.p*g/100),c:r1(it.c*g/100),f:r1(it.f*g/100),fib:r1(it.fb*g/100),na:Math.round(it.na*g/100)});
 function mkEntry(it,g,meal,por){const e={id:uid(),meal,name:it.n,g:Math.round(g),por:por||`${Math.round(g)} g`,...nut(it,g)};
   if(it.rid){e.rid=it.rid;e.pn=r1(g/it.m[0][1]);e.g=0}else{e.fn=it.n;if(it.id)e.taco=it.id}return e}
@@ -192,7 +192,7 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal;
   <div class="row wrap sm mut" style="border-top:1px solid var(--bd);padding-top:10px;gap:16px"><span>Fibra <b class="num" style="color:var(--ink)">${nf(t.fib)}</b> / ${g.fib} g</span><span>Sódio <b class="num" style="color:var(--ink)">${nf(t.na)}</b> / 2.000 mg</span></div></section>`}
 
 function vSemana(){const t0=today(),g=T(),sc=schedule();let np=0,sk=0,nd=0;
-  const trips={};sc.buy.forEach(b=>trips[b.w]=(trips[b.w]||0)+1);
+  const trips=Object.create(null);sc.buy.forEach(b=>trips[b.w]=(trips[b.w]||0)+1);
   const days=Array.from({length:7},(_,i)=>{const k=addDays(t0,i),d=peek(k),pl=totals(k,'plan'),lg=totals(k);np+=d.plan.length;const tot=pl.kcal+lg.kcal;if(tot){sk+=tot;nd++}
     const ck=sc.cook.filter(c=>c.k===k);
     return `<section class="card dayc"><div class="row between"><h3 style="font-size:18px;font-weight:600">${relDate(k)}${i>1?'':`<span class="mut sm" style="font-family:var(--ui);font-weight:400"> · ${WD[pkey(k).getDay()]}, ${pkey(k).getDate()}</span>`}</h3><span class="row" style="gap:8px">${ring(22,tot/g.kcal,'--fab','--sf2',16)}<span class="num sm mut">${tot?nf(tot)+' kcal':'livre'}</span></span></div>
@@ -216,7 +216,7 @@ const dl=k=>k<=today()?'hoje':k===addDays(today(),1)?'amanhã':`${WDF[pkey(k).ge
 const slot=(k,days)=>{for(let x=k;x>=today();x=addDays(x,-1))if(days.includes(pkey(x).getDay()))return x;return today()};
 /* Do plano de refeições (o que comer) sai: quando, o que e quanto cozinhar; quando, o que e quanto comprar.
    Cada receita é marcada para o último dia de cozinha antes de ser comida; cada ingrediente, para a última ida ao mercado antes de ser usado. Porção comida 4 dias ou mais depois de pronta vai para o freezer. */
-function schedule(){const rt=RT(),have={},lots=[],loose=[];
+function schedule(){const rt=RT(),have=Object.create(null),lots=[],loose=[];
   (S.kit.stock||[]).forEach(x=>have[x.rid]=(have[x.rid]||0)+x.left);
   for(let i=0;i<7;i++){const k=addDays(today(),i);(peek(k).plan||[]).forEach(e=>{
     if(!e.rid){if(e.fn&&e.g)loose.push({n:e.fn,g:e.g,k});return}
@@ -225,8 +225,8 @@ function schedule(){const rt=RT(),have={},lots=[],loose=[];
     while(need>1e-6){let lot=lots.find(l=>l.r===r&&l.left>1e-6);
       if(!lot){lot={r,k:slot(k,rt.cook),left:r.y,eat:0,frz:0};lots.push(lot)}
       const u=Math.min(lot.left,need);lot.left-=u;need-=u;lot.eat+=u;if(dayDiff(lot.k,k)>=4)lot.frz+=u}})}
-  const m={};lots.forEach(l=>{const id=l.k+'|'+l.r.id,x=m[id]||(m[id]={k:l.k,r:l.r,batches:0,eat:0,frz:0,left:0});x.batches++;x.eat+=l.eat;x.frz+=l.frz;x.left+=l.left});
-  const cook=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy={};
+  const m=Object.create(null);lots.forEach(l=>{const id=l.k+'|'+l.r.id,x=m[id]||(m[id]={k:l.k,r:l.r,batches:0,eat:0,frz:0,left:0});x.batches++;x.eat+=l.eat;x.frz+=l.frz;x.left+=l.left});
+  const cook=Object.values(m).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0),buy=Object.create(null);
   const add=(n,g,k)=>{const w=slot(k,rt.shop),id=w+'|'+n;(buy[id]||(buy[id]={n,g:0,w})).g+=g};
   cook.forEach(c=>c.r.ing.forEach(([n,g])=>add(n,g*c.batches,c.k)));loose.forEach(l=>add(l.n,l.g,l.k));
   return {cook,buy:Object.values(buy).sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)}}
@@ -234,7 +234,7 @@ const toCook=()=>schedule().cook;
 /* avisos: o app grava uma agenda dos próximos 7 dias; a função de notificações lê esse documento para saber o que avisar */
 const AVN=[['meal','Hora de cada refeição','o que e quanto comer, no horário'],['day','Resumo da manhã','mercado, cozinha e porções do dia'],['thaw','Descongelar','na noite anterior à refeição'],['exp','Validade','porção na geladeira perto dos 4 dias'],['log','Faltou registrar','à noite, se houver refeição sem registro'],['plan','Planejar a semana','na véspera do dia de mercado']];
 const AV=()=>Object.assign({meal:true,day:true,thaw:true,exp:true,log:true,plan:true},RT().av||{});
-function agenda(){const sc=schedule(),rt=RT(),days={},gel={},t=today();
+function agenda(){const sc=schedule(),rt=RT(),days={},gel=Object.create(null),t=today();
   (S.kit.stock||[]).forEach(x=>{if(x.loc!=='frz')gel[x.rid]=(gel[x.rid]||0)+x.left});
   for(let i=0;i<7;i++){const k=addDays(t,i),d=peek(k),o={comer:{},cozinhar:[],comprar:0,descongelar_na_vespera:[]};
     MEALS.forEach(([id,name])=>{const ps=d.plan.filter(e=>e.meal===id);if(ps.length)o.comer[name]=ps.map(e=>`${e.name}: ${e.por}, ${Math.round(e.kcal)} kcal`)});
@@ -327,10 +327,16 @@ function goalsOut(){const el=$('#g-out');if(!el)return;const p=readGoals();if(!(
 
 /* ---------- desenho geral ---------- */
 const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vVoce};
-function render(){$('#scroll').innerHTML=(VIEWS[S.view]||vHoje)();
+/* Nome de tela vem do endereço (#...), que qualquer link ou favorito pode trazer. Só vale o que é chave PRÓPRIA do mapa:
+   "constructor", "__proto__", "valueOf" e "toString" existem em todo objeto e não são telas (antes, #constructor desenhava
+   "[object Object]"). A mesma conferência vale para os outros mapas lidos com chave de fora (ACT, FM, FID). */
+const isView=v=>typeof v==='string'&&Object.hasOwn(VIEWS,v);
+/** A tela que o endereço pede, ou 'hoje'. Endereço que não é tela é trocado por #hoje, sem criar passo no histórico. */
+function hashView(){const h=location.hash.slice(1);if(isView(h))return h;if(h){try{history.replaceState(null,'','#hoje')}catch(e){}}return 'hoje'}
+function render(){$('#scroll').innerHTML=(isView(S.view)?VIEWS[S.view]:vHoje)();
   $('#nav').innerHTML=[['hoje','Hoje'],['semana','Plano'],['+','Registrar'],['cozinha','Cozinha'],['compras','Compras']].map(([v,l])=>v==='+'?`<button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`:`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}${l}</button>`).join('');
   if(S.view==='voce')goalsOut()}
-function go(v){S.view=VIEWS[v]?v:'hoje';if(S.view==='compras')loadReal();if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0}
+function go(v){S.view=isView(v)?v:'hoje';if(S.view==='compras')loadReal();if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0}
 let tt;function toast(m,ms){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,ms||Math.max(2600,m.length*60))}
 
 /* ---------- folhas ---------- */
@@ -370,7 +376,7 @@ function drawAddBody(){const A=SH,b=$('#sh-b');
   <form class="row" data-f="ean"><input class="inp grow" id="ean-in" inputmode="numeric" placeholder="ou digite o código" aria-label="Código de barras" autocomplete="off"><button class="btn ghost" type="submit">Buscar</button></form>
   <button class="link" data-a="newprod" style="align-self:flex-start">Cadastrar um produto pelo rótulo, à mão</button>`}
 function pv(){const A=SH,it=A.pick,u=U(it)[A.unit],g=A.qty*u[1],n=nut(it,g);$('#pv').innerHTML=`<div><b>${nf(n.kcal)}</b><span>kcal</span></div><div><b>${nf(n.p,1)}</b><span>proteína</span></div><div><b>${nf(n.c,1)}</b><span>carbo</span></div><div><b>${nf(n.f,1)}</b><span>gordura</span></div>`}
-function recents(){const seen={};for(let i=0;i<30;i++)(peek(addDays(today(),-i)).entries||[]).forEach(e=>{const s=seen[e.name]||(seen[e.name]={e,c:0});s.c++});return Object.values(seen).sort((a,b)=>b.c-a.c).slice(0,8).map(x=>x.e)}
+function recents(){const seen=Object.create(null);for(let i=0;i<30;i++)(peek(addDays(today(),-i)).entries||[]).forEach(e=>{const s=seen[e.name]||(seen[e.name]={e,c:0});s.c++});return Object.values(seen).sort((a,b)=>b.c-a.c).slice(0,8).map(x=>x.e)}
 function drawRes(){const A=SH,q=norm(A.q||'').trim(),el=$('#res');if(!el)return;const cat=catalog();
   const row=(it,i)=>`<button class="it" data-a="pick" data-n="${esc(it.n)}"><span class="nm">${esc(it.n)}<small>${it.rid?'receita · 1 porção':it.prod?'meu produto · '+esc(it.m[0][0]):'TACO nº '+it.id+' · '+(it.m[0]?esc(it.m[0][0])+' · '+nf(it.m[0][1],1)+' g':'100 g')}</small></span><span class="kc">${nf(it.k*(it.m[0]?it.m[0][1]:100)/100)}<span class="mut xs"> kcal</span></span></button>`;
   if(!q){const rc=A.mode==='plan'?[]:recents(),st=A.mode==='plan'?[]:(S.kit.stock||[]).filter(s=>s.left>0);
@@ -384,7 +390,7 @@ function pickProd(p){SH.ai={};SH.tab='buscar';SH.pick=prodItem(p);SH.unit=null;d
 async function shrink(file){try{const bm=await createImageBitmap(file),k=Math.min(1,1400/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(x=>r(x||file),'image/jpeg',.85))}catch(e){return file}}
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
 /* Descrever e Foto do prato: o Claude devolve alimento da TACO + gramas; os valores nutricionais são calculados aqui, pela tabela. */
-function aiItems(out){return (Array.isArray(out?.itens)?out.itens:[]).slice(0,12).map(i=>{const g=Math.round(num(i.gramas)),f=FID[i.taco_id],por=String(i.porcao||'').slice(0,60)||`${g} g`;
+function aiItems(out){return (Array.isArray(out?.itens)?out.itens:[]).slice(0,12).map(i=>{const g=Math.round(num(i.gramas)),f=Object.hasOwn(FID,i.taco_id)?FID[i.taco_id]:null,por=String(i.porcao||'').slice(0,60)||`${g} g`;
   if(f&&g>0)return {...mkEntry(f,g,'',por),estq:1};
   const x=i.estimado;return x?{name:String(i.nome||'Item').slice(0,80),por,g,kcal:r1(num(x.kcal)),p:r1(num(x.proteina)),c:r1(num(x.carbo)),f:r1(num(x.gordura)),fib:r1(num(x.fibra)),na:Math.round(num(x.sodio_mg)),est:1}:null}).filter(Boolean)}
 async function runAI(kind){const A=SH,ai=A.ai,body={alimentos:FOODS.map(f=>[f.id,f.n])};
@@ -466,7 +472,7 @@ const ACT={
    const ids=['profile','weights','kitchen','shop',...Object.keys(S.days).map(k=>'d-'+k)];S.profile=null;S.days={};S.weights={};S.kit={recipes:[],stock:[],products:[]};S.shop={items:[]};S.example=false;try{localStorage.removeItem(LS)}catch(e){}
    ids.forEach(i=>(col?dirty:touched).add(i));cacheLocal();if(col)flush();toast('Dados apagados');go('hoje')} // sem conexão, o pedido de apagar fica na cópia e segue quando a conta responder
 };
-document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return closeSheet();const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset)});
+document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return closeSheet();const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const f=Object.hasOwn(ACT,b.dataset.a)?ACT[b.dataset.a]:null;if(f)f(b.dataset)});
 document.addEventListener('input',ev=>{const t=ev.target;
   if(t.id==='q'){SH.q=t.value;drawRes()}else if(t.id==='qty'){SH.qty=num(t.value);pv()}else if(t.id==='ed-g')edPv()
   else if(t.id==='rc-q'){SH.q=t.value;drawRecRes()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
@@ -486,7 +492,7 @@ document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.da
   else if(f==='weight'){const w=num($('#w-new').value);if(w<25||w>350)return toast('Informe o peso em kg.');leaveExample();S.weights[today()]=r1(w);save('weights');toast('Peso registrado');render()}
   else if(f==='goals'){const p=readGoals();if(!(p.age>10&&p.h>100&&p.w>30))return toast('Preencha idade, altura e peso.');leaveExample();p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas salvas');go('hoje')}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&SH)closeSheet()});
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS[v]&&v!==S.view){S.view=v;render()}});
+addEventListener('hashchange',()=>{if(!started)return;const v=hashView();if(v!==S.view){S.view=v;render()}});
 
 /* ---------- início ---------- */
 function showLogin(msg){$('#nav').hidden=true;$('#scroll').innerHTML=`<form class="login" data-f="login"><div class="brand" style="font-size:34px">${LOGO}Manga</div><p class="mut">Planeje quando, o que e quanto comer, cozinhar e comprar. Entre para continuar.</p>${band()}
@@ -516,6 +522,6 @@ async function signOut(){let still=false;const alive=async()=>{try{return !!(awa
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
   if(started)return;started=true;USER=uid;$('#nav').hidden=false;loadLocal(uid);
   if(!S.profile&&!Object.keys(S.days).length&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length){S.example=true;buildExample()}
-  S.view=VIEWS[location.hash.slice(1)]?location.hash.slice(1):'hoje';render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
+  S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
 else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT')leave(LEAVING);else if(ev==='INITIAL_SESSION'){dropIdleCopy();showLogin()}})} // abriu sem sessão: cópia sem nada por enviar é apagada
