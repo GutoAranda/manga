@@ -64,6 +64,7 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   mesma conta entrar, elas são enviadas; se outra entrar, são descartadas. É a mesma regra do Real. Limite conhecido: o
   enxugamento acontece quando o Manga roda; se a sessão for encerrada pelo Real ou pelo Aranda e o Manga não for aberto
   depois, a cópia inteira continua no aparelho até a próxima abertura. O Manga não toca nas chaves dos outros apps.
+  O relógio é o do aparelho: se ele for atrasado para antes da data gravada, a espera recomeça de "agora" e o prazo de 30 dias é renovado (limite aceito; tratar data no futuro como vencida apagaria alteração não enviada de quem só acertou o relógio). (`waitingCopy`, em `web/src/docs.js`.)
 - **Conta que demora a responder** (R5-07d): quando o aparelho não tem a cópia inteira (cópia enxuta, ou primeiro
   acesso neste aparelho) e a leitura da conta ainda não chegou, peso, compras, cozinha e metas abrem vazios. O que for
   registrado nesse intervalo é **somado** ao que a conta tem quando ela responde (`mergeLate`, em `web/src/docs.js`):
