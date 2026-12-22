@@ -103,7 +103,7 @@ export function readCopy(raw, uid, now = Date.now()) {
   if (!uid || o.uid !== uid) return { drop: 'outra' };
   if (o.wait && !waitingCopy(o, now)) return { drop: 'vencida' };
   const ds = {}; for (const k of Object.keys(obj(o.days) ? o.days : {})) if (isDate(k)) ds[k] = cleanDay(o.days[k]);
-  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId), wait: !!o.wait };
+  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId), wait: !!o.wait, ...(obj(o.base) ? { base: cleanBase(o.base), wiped: arr(o.wiped).filter(docId) } : {}) };
 }
 
 /**
@@ -155,6 +155,8 @@ export function waitingCopy(o, now) {
     if (id.startsWith('d-')) { const k = id.slice(2); if (obj(o.days) && Object.hasOwn(o.days, k) && obj(o.days[k])) out.days[k] = o.days[k]; }
     else if (obj(o[WAIT_DOCS[id]])) out[WAIT_DOCS[id]] = o[WAIT_DOCS[id]];
   }
+  // Como a conta estava antes da alteração (só dos documentos que esperam) e o que a pessoa mandou apagar por inteiro.
+  if (obj(o.base)) { const b = cleanBase(o.base); out.base = {}; for (const id of out.pend) if (Object.hasOwn(b, id)) out.base[id] = b[id]; out.wiped = arr(o.wiped).filter((id) => out.pend.includes(id)); }
   return out.pend.length ? out : null;
 }
 /** Até que dia (AAAA-MM-DD, no fuso do aparelho) a cópia enxuta `w` espera a conta. */
@@ -166,6 +168,141 @@ export function waitUntil(w) { const d = new Date(w.at + COPY_WAIT_DAYS * 864e5)
  */
 export function copyPending(raw, now = Date.now()) {
   try { return !!waitingCopy(JSON.parse(raw || 'null'), now); } catch (e) { return false; }
+}
+
+/* ---------- duas abas (OF-R7; é a correção R5-04a do Real, logic.js de lá) ----------
+   A cópia inteira (manga:v1) é uma só para todas as abas, e a última que grava vence: a aba que gravava depois apagava
+   da cópia a pendência da outra, e o botão Sair de uma aba apagava, sem aviso, o que a outra ainda não tinha enviado.
+   Por isso cada aba guarda TAMBÉM, numa chave só dela (TAB_COPY + id da aba), o que ela tem por enviar. */
+/** Começo do nome das chaves em que cada aba guarda, no aparelho, o que ela tem por enviar (manga:pend:<aba>). */
+export const TAB_COPY = 'manga:pend:';
+/** Teto de quantas alterações o aviso de saída conta (resposta forjada no canal entre abas não vira "Infinity"). */
+export const ASK_MAX = 500;
+/**
+ * O que UMA aba guarda no aparelho sobre a própria fila de envio.
+ * - `uid`: a conta; `ids`: os documentos na fila desta aba; `get(id)`: o documento como está na memória;
+ * - `at`: desde quando esta fila espera (ms). Adotar a fila de outra aba mantém a data mais antiga (não renova o prazo).
+ * - `base(id)`: como a conta estava quando a pessoa começou a mexer nele (é o que diz o que foi MUDADO; ver mergeTabs).
+ * Devolve { uid, at, pend, docs, base? } só com o que falta enviar, ou null se não há nada (aí quem chama apaga a chave).
+ * "avisos" não entra (é recalculado). Documento sem conteúdo (pedido de apagar) não entra: esse pedido segue só em manga:v1.
+ */
+export function tabCopy(uid, ids, get, at, base = () => null) {
+  if (typeof uid !== 'string' || !uid) return null;
+  const out = { uid, at, pend: [], docs: {} };
+  for (const id of new Set([...(ids || [])].filter((x) => docId(x) && x !== 'avisos'))) { const b = get(id), was = base(id); if (obj(b)) { out.pend.push(id); out.docs[id] = b; if (obj(was)) (out.base ??= {})[id] = was; } }
+  return out.pend.length ? out : null;
+}
+/**
+ * Lê as filas que as abas deixaram no aparelho. `items` é a lista [chave, valor já lido do JSON] das chaves TAB_COPY;
+ * `uid` é a conta de quem pergunta ('' ou null = ninguém entrou: só se olha o formato e o prazo); `now`, o relógio (ms).
+ * Devolve { keep: [{ key, uid, at, pend, docs, base }], drop: [chave] }:
+ * - `drop`: valor torto, sem dono, de outra conta (quando há conta), vencido (mais de COPY_WAIT_DAYS dias) ou sem
+ *   documento que sirva. Quem chama apaga essas chaves: nada disso é adotado, nunca;
+ * - `keep`: filas da mesma conta dentro do prazo, só com id de documento do Manga e corpo que é objeto (o conteúdo ainda
+ *   passa pelo conferente de quem chama: cleanDay, cleanShop...). Data no futuro vale `now`, como em waitingCopy.
+ * Não altera nada.
+ */
+export function tabCopies(items, uid, now) {
+  const keep = [], drop = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    const key = Array.isArray(it) ? it[0] : null, o = Array.isArray(it) ? it[1] : null;
+    if (typeof key !== 'string' || !key.startsWith(TAB_COPY)) continue;
+    const at = obj(o) && Number.isFinite(o.at) && o.at > 0 && o.at <= now ? o.at : now;
+    if (!obj(o) || typeof o.uid !== 'string' || !o.uid || (uid && o.uid !== uid) || !Array.isArray(o.pend) || !obj(o.docs) || now - at > COPY_WAIT_DAYS * 864e5) { drop.push(key); continue; }
+    const docs = {}, pend = [];
+    for (const id of new Set(o.pend.filter((x) => docId(x) && x !== 'avisos'))) { const b = Object.hasOwn(o.docs, id) ? o.docs[id] : null; if (obj(b)) { pend.push(id); docs[id] = b; } }
+    if (pend.length) keep.push({ key, uid: o.uid, at, pend, docs, base: cleanBase(o.base) }); else drop.push(key);
+  }
+  return { keep, drop };
+}
+/** Passa o documento `b` pelo conferente do tipo dele (o mesmo da conta e da cópia), já no formato que vai para a conta. */
+export function cleanDoc(id, b) {
+  if (!docId(id) || id === 'avisos' || !obj(b)) return null;
+  if (id === 'profile') return cleanProfile(b);
+  if (id === 'weights') return { log: cleanWeights(b) };
+  if (id === 'kitchen') return cleanKit(b);
+  if (id === 'shop') return cleanShop(b);
+  return cleanDay(b);
+}
+/** As bases guardadas no aparelho (id -> documento como a conta estava), pelo mesmo conferente; o que não serve não entra. */
+function cleanBase(o) {
+  const out = {};
+  if (obj(o)) for (const id of Object.keys(o)) { const b = docId(id) ? cleanDoc(id, o[id]) : null; if (b) out[id] = b; }
+  return out;
+}
+/** Texto igual para conteúdo igual, em qualquer ordem de campos (o banco devolve os campos em outra ordem). */
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join()}]` : obj(v) ? `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join()}}` : JSON.stringify(v) ?? 'null');
+export const sameDoc = (a, b) => canon(a) === canon(b);
+/** Junta dois conjuntos (Map chave -> valor) que saíram do mesmo ponto `base`: o que cada lado mudou vale; nos dois, vale `a`. */
+function merge3(base, a, b) {
+  const out = new Map(), kept = (k, v) => base.has(k) && canon(base.get(k)) === canon(v); // este lado não mexeu
+  for (const [k, v] of a) { if (b.has(k)) out.set(k, kept(k, v) ? b.get(k) : v); else if (!kept(k, v)) out.set(k, v); } // só em `a`: ou é novo, ou `b` apagou o que `a` não mexeu
+  for (const [k, v] of b) if (!a.has(k) && !kept(k, v)) out.set(k, v);
+  return out;
+}
+const byField = (o) => new Map(Object.entries(obj(o) ? o : {}));
+/** Lista como Map por id; id repetido na mesma lista ganha a posição, para nenhum item engolir outro. */
+const byItem = (v) => { const m = new Map(); for (const x of arr(v)) { let k = x.id; for (let n = 2; m.has(k); n++) k = `${x.id} ${n}`; m.set(k, x); } return m; };
+/**
+ * Duas abas mexeram no MESMO documento a partir de `base` (como a conta estava antes). Devolve o documento com o que as
+ * duas fizeram: item novo de qualquer lado entra, item alterado fica alterado, item apagado de um lado e não mexido no
+ * outro sai (sem a base ele voltaria). Alterado nos dois lados: vale `a`. Apagado de um lado e alterado no outro: fica.
+ * Sem `base` nada é tratado como apagado: é a soma dos dois. Listas são juntadas por id, pesos por dia, o resto por campo.
+ * Os três passam pelo conferente. Não altera nenhum.
+ */
+export function mergeTabs(id, base, a, b) {
+  const [o, x, y] = [base, a, b].map((d) => cleanDoc(id, d));
+  if (!x || !y) return x ?? y;
+  if (id === 'weights') return { log: Object.fromEntries(merge3(byField(o?.log), byField(x.log), byField(y.log))) };
+  const lists = id === 'shop' ? ['items'] : id === 'kitchen' ? ['recipes', 'stock', 'products'] : id === 'profile' ? [] : ['entries', 'plan'];
+  const rest = (d) => { const m = byField(d); lists.forEach((k) => m.delete(k)); return m; };
+  const was = rest(o); if (!o && 'water' in x) was.set('water', 0); // sem base, água zerada é "não mexi", não "apaguei"
+  const out = Object.fromEntries(merge3(was, rest(x), rest(y)));
+  for (const k of lists) out[k] = [...merge3(byItem(o?.[k]), byItem(x[k]), byItem(y[k])).values()];
+  if (id === 'shop') { // o valor pago da ida fica em UM item só: dois itens com valor na mesma data somariam em dobro no Real
+    const paid = new Map(); // data -> id do item que fica com o valor (o de `a`, quando ele tem)
+    for (const i of [...x.items, ...out.items]) if ('spent' in i && !paid.has(i.when) && out.items.some((j) => j.id === i.id && 'spent' in j)) paid.set(i.when, i.id);
+    out.items = out.items.map((i) => { if (!('spent' in i) || paid.get(i.when) === i.id) return i; const { spent, ...rest1 } = i; return rest1; });
+  }
+  return out;
+}
+/**
+ * Adotar o documento que outra aba deixou por enviar (`theirs`, feito a partir de `base`) quando esta aba tem `mine`.
+ * Entra só o que a outra aba mudou (mergeTabs). Mudado nas duas: vale o desta aba se ela também tem alteração por enviar
+ * nesse documento (`mineDirty`); senão vale o da outra, que é o mais novo. Sem nada que sirva em `theirs`, devolve `mine`.
+ */
+export function adoptDoc(id, mine, theirs, mineDirty, base = null) {
+  const t = cleanDoc(id, theirs);
+  if (!t) return obj(mine) ? mine : null;
+  if (!obj(mine)) return t;
+  return mineDirty ? mergeTabs(id, base, mine, t) : mergeTabs(id, base, t, mine);
+}
+/**
+ * A sessão em que esta aba estava foi encerrada pelo botão Sair (de qualquer aba do Manga)? `mark` é a marca que o botão
+ * grava no aparelho antes de sair ({ uid, t }: id da conta e hora, sem dado nenhum); `uid` e `since` são a conta desta
+ * aba e quando ela entrou. Vale para a aba que já estava dentro na hora da marca, acorde ela quando acordar: aí nada dela
+ * fica no aparelho (a pessoa foi avisada e mandou sair). Sessão aberta DEPOIS da marca não é dela. Marca torta, de outra
+ * conta ou com hora no futuro não vale.
+ */
+export function leftByButton(mark, uid, since, now) {
+  return obj(mark) && typeof uid === 'string' && !!uid && mark.uid === uid && Number.isFinite(mark.t) && Number.isFinite(since) && mark.t >= since && mark.t <= now;
+}
+/**
+ * Antes de sair pelo botão: quantas alterações ainda não enviadas existem FORA desta aba.
+ * - `copy`: a cópia do aparelho (manga:v1) ou a soma das filas das outras abas, como { uid, pend };
+ * - `uid`: a conta desta aba; cópia de outra conta ou sem dono não conta;
+ * - `mine`: ids que esta aba tem por enviar (já entram no aviso pela conta dela);
+ * - `replies`: o que cada outra aba respondeu pelo canal (quantos documentos tem por enviar).
+ * Devolve o maior dos dois sinais (falam das mesmas alterações: somar contaria em dobro), com teto ASK_MAX.
+ * "avisos" não conta. Resposta que não é inteiro positivo vale zero. Não altera nada.
+ */
+export function pendingElsewhere(copy, uid, mine, replies) {
+  const own = new Set(Array.isArray(mine) ? mine : []);
+  const inCopy = obj(copy) && typeof uid === 'string' && !!uid && copy.uid === uid && Array.isArray(copy.pend)
+    ? new Set(copy.pend.filter((id) => docId(id) && id !== 'avisos' && !own.has(id))).size : 0;
+  let said = 0;
+  for (const n of Array.isArray(replies) ? replies : []) if (Number.isInteger(n) && n > 0) said = Math.min(ASK_MAX, said + Math.min(ASK_MAX, n));
+  return Math.min(ASK_MAX, Math.max(inCopy, said));
 }
 
 /* ---------- ida ao mercado ----------

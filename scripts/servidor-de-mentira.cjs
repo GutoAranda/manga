@@ -5,6 +5,8 @@ const CONTAS = { 'a@exemplo.test': 'u-a', 'b@exemplo.test': 'u-b' };
 const sessao = (uid) => ({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, role: 'authenticated', exp: 4102444800, aud: 'authenticated' })}.x`, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: `r-${uid}`, user: { id: uid, aud: 'authenticated', role: 'authenticated', email: Object.keys(CONTAS).find((e) => CONTAS[e] === uid) } });
 const quem = (req) => { try { return JSON.parse(Buffer.from((req.headers().authorization || '').split('.')[1], 'base64url').toString()).sub; } catch (e) { return null; } };
 
+const versoes = new WeakMap(); let passo = 0; // tabela -> Map(id -> { data, em })
+const versao = (t, k) => { if (!versoes.has(t)) versoes.set(t, new Map()); const v = versoes.get(t), data = t.get(k), tem = v.get(k); if (tem && tem.data === data) return tem.em; const em = `2026-01-01T00:00:00.${String(++passo).padStart(6, '0')}+00:00`; v.set(k, { data, em }); return em; };
 function criar() {
   const srv = {
     manga: { 'u-a': new Map(), 'u-b': new Map() }, // manga_docs de cada conta: id -> data
@@ -38,10 +40,14 @@ function criar() {
     }
     if (url.pathname !== '/rest/v1/manga_docs') { srv.paraFora.push(`${req.method()} ${url.href}`); return route.abort(); }
     const table = srv.manga[uid];
-    if (req.method() === 'GET') { if (eq('user_id') !== uid) srv.semTrava.push(`GET manga_docs ${url.search}`); return json(200, [...table.entries()].map(([k, data]) => ({ id: k, data }))); }
+    // Como o PostgREST: `updated_at` por linha (muda a cada gravação, também quando o roteiro mexe direto na conta) e gravação condicional.
+    const linha = (k) => ({ id: k, data: table.get(k), updated_at: versao(table, k) }), visto = eq('updated_at'), casa = () => table.has(id) && (!visto || versao(table, id) === visto);
+    const carimba = (k, data, quando) => { versao(table, k); table.set(k, data); versoes.get(table).set(k, { data, em: String(quando || new Date().toISOString()).replace('Z', '+00:00') }); };
+    if (req.method() === 'GET') { if (eq('user_id') !== uid) srv.semTrava.push(`GET manga_docs ${url.search}`); return json(200, [...table.keys()].filter((k) => !id || k === id).map(linha)); }
     if (srv.semRede) return route.abort('internetdisconnected');
-    if (req.method() === 'POST') { const b = req.postDataJSON(); if (b.user_id !== uid) srv.semTrava.push(`POST ${b.id} com user_id ${b.user_id}`); table.set(b.id, b.data); srv.gravacoes.push(`${uid}:${b.id}`); return json(201, []); }
-    if (req.method() === 'DELETE') { if (eq('user_id') !== uid) srv.semTrava.push(`DELETE manga_docs ${url.search}`); table.delete(id); srv.gravacoes.push(`${uid}:-${id}`); return json(200, []); }
+    if (req.method() === 'POST') { const b = req.postDataJSON(); if (b.user_id !== uid) srv.semTrava.push(`POST ${b.id} com user_id ${b.user_id}`); if (table.has(b.id) && !(req.headers().prefer || '').includes('merge-duplicates')) return json(409, { code: '23505', message: 'duplicate key' }); carimba(b.id, b.data, b.updated_at); srv.gravacoes.push(`${uid}:${b.id}`); return json(201, []); }
+    if (req.method() === 'PATCH') { if (eq('user_id') !== uid) srv.semTrava.push(`PATCH manga_docs ${url.search}`); if (!casa()) return json(200, []); const b = req.postDataJSON(); carimba(id, b.data, b.updated_at); srv.gravacoes.push(`${uid}:${id}`); return json(200, [{ id }]); }
+    if (req.method() === 'DELETE') { if (eq('user_id') !== uid) srv.semTrava.push(`DELETE manga_docs ${url.search}`); if (!casa()) return json(200, []); table.delete(id); srv.gravacoes.push(`${uid}:-${id}`); return json(200, [{ id }]); }
     return route.abort();
   };
   return srv;

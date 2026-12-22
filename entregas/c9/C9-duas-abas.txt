@@ -1,0 +1,51 @@
+Antes (commit d39f9a1): RAIZ=<cópia do commit> node scripts/duas-abas.cjs
+FALHOU  1. com rede: um item em cada aba; os dois ficam na conta
+        na conta: Arroz fictício | Feijão inventado | Banana de exemplo | Frango de mentira | Brócolis de teste | Iogurte imaginário | Papel-toalha | Item da aba B
+FALHOU  2. com rede: o que uma aba grava aparece na outra
+        a aba B não mostra o item da A
+FALHOU  3. sem rede: um item em cada aba, as duas fecham; ao reabrir com rede, os dois chegam à conta
+        na conta: Arroz fictício | Feijão inventado | Banana de exemplo | Frango de mentira | Brócolis de teste | Iogurte imaginário | Papel-toalha | Item da aba B
+FALHOU  4. apagado numa aba não volta pela outra, e marcado numa não é desmarcado pela outra
+        segue marcado
+FALHOU  5. a outra aba tem alteração por enviar: Sair avisa e ninguém sai; com a rede de volta, ela chega à conta
+        resposta ao Sair: SAIU
+FALHOU  6. a aba com alteração por enviar já fechou: Sair ainda avisa
+        resposta ao Sair: SAIU
+FALHOU  7. "Sair mesmo assim": as duas abas vão para a entrada e nada da conta fica no aparelho
+        avisou antes
+FALHOU  8. outra alteração aparece depois do aviso: "Sair mesmo assim" avisa de novo em vez de sair
+        'SAIU' != 'SAIU'
+FALHOU  9. sem rede desde a abertura: um item em cada aba; a rede volta com as duas abertas
+        na conta: Arroz fictício | Feijão inventado | Banana de exemplo | Frango de mentira | Brócolis de teste | Iogurte imaginário | Papel-toalha | Item da aba B
+FALHOU  10. a sessão cai por outro app com as duas abas devendo: a mesma conta volta e as duas alterações chegam
+        na conta: Arroz fictício | Feijão inventado | Banana de exemplo | Frango de mentira | Brócolis de teste | Iogurte imaginário | Papel-toalha | Item da aba B
+FALHOU  11. "Apagar todos os meus dados" numa aba: a outra, aberta, não traz os dados de volta
+        Expected values to be loosely deep-equal:
+        
+        [
+          'Arroz fictício',
+          'Feijão inventado',
+          'Banana de exemplo',
+          'Frango de mentira',
+          'Brócolis de teste',
+          'Iogurte imaginário',
+          'Papel-toalha',
+          'Item depois de apagar'
+        ]
+
+11 cenário(s) com perda de dado ou aviso faltando
+
+Depois: node scripts/duas-abas.cjs
+ok      1. com rede: um item em cada aba; os dois ficam na conta
+ok      2. com rede: o que uma aba grava aparece na outra
+ok      3. sem rede: um item em cada aba, as duas fecham; ao reabrir com rede, os dois chegam à conta
+ok      4. apagado numa aba não volta pela outra, e marcado numa não é desmarcado pela outra
+ok      5. a outra aba tem alteração por enviar: Sair avisa e ninguém sai; com a rede de volta, ela chega à conta
+ok      6. a aba com alteração por enviar já fechou: Sair ainda avisa
+ok      7. "Sair mesmo assim": as duas abas vão para a entrada e nada da conta fica no aparelho
+ok      8. outra alteração aparece depois do aviso: "Sair mesmo assim" avisa de novo em vez de sair
+ok      9. sem rede desde a abertura: um item em cada aba; a rede volta com as duas abertas
+ok      10. a sessão cai por outro app com as duas abas devendo: a mesma conta volta e as duas alterações chegam
+ok      11. "Apagar todos os meus dados" numa aba: a outra, aberta, não traz os dados de volta
+
+todos os cenários passaram

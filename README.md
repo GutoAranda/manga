@@ -65,6 +65,14 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   enxugamento acontece quando o Manga roda; se a sessão for encerrada pelo Real ou pelo Aranda e o Manga não for aberto
   depois, a cópia inteira continua no aparelho até a próxima abertura. O Manga não toca nas chaves dos outros apps.
   O relógio é o do aparelho: se ele for atrasado para antes da data gravada, a espera recomeça de "agora" e o prazo de 30 dias é renovado (limite aceito; tratar data no futuro como vencida apagaria alteração não enviada de quem só acertou o relógio). (`waitingCopy`, em `web/src/docs.js`.)
+- **Duas abas abertas** (C9): cada aba guarda o que tem por enviar numa chave só dela (`manga:pend:<aba>`), que outra aba
+  adota se ela fechar. No envio, o app lê o documento da conta, põe por cima só o que esta aba mudou (`mergeTabs`, em
+  `web/src/docs.js`) e grava só se ninguém gravou no meio (`updated_at`); vale também entre aparelhos. Para saber o que
+  mudou, a cópia leva `base` (como a conta estava nos documentos por enviar) e `wiped` (o que a pessoa mandou apagar por
+  inteiro, que fica sem `base`). Ao gravar, uma aba avisa as outras (canal `manga:saida`, sem dado), que releem a conta.
+  "Sair" pergunta às outras abas e avisa se alguma deve algo; `manga:saiu` guarda só o id da conta e a hora da saída.
+  Limites: o mesmo item alterado nas duas abas ao mesmo tempo fica com uma das versões; água somada nas duas no mesmo
+  segundo também. "Apagar todos os meus dados" feito sem conexão pode se perder se outra aba gravar antes de a rede voltar.
 - **Conta que demora a responder** (R5-07d): quando o aparelho não tem a cópia inteira (cópia enxuta, ou primeiro
   acesso neste aparelho) e a leitura da conta ainda não chegou, peso, compras, cozinha e metas abrem vazios. O que for
   registrado nesse intervalo é **somado** ao que a conta tem quando ela responde (`mergeLate`, em `web/src/docs.js`):
@@ -89,6 +97,7 @@ Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios
 
 ```bash
 node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia à espera (enxuta, prazo, aviso), `spent`, escape
+node scripts/duas-abas.cjs             # duas abas de verdade; monta e serve sozinho, não precisa da porta
 node scripts/enderecos-estranhos.cjs 4881  # #constructor, #__proto__, #valueOf, #toString e outros caem em Hoje
 node scripts/capturar-entrada.cjs 4881     # tela de entrada com o aviso: capturas, contraste, toque e sobreposição
 node scripts/caches-vizinhos.cjs 4881  # o guardião de arquivos não apaga cache de vizinho
