@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
-import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, copyPending, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
+import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, waitingCopy, waitUntil, COPY_WAIT_DAYS, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
 const PASTAS={aranda:import.meta.env.VITE_PASTA_ARANDA,real:import.meta.env.VITE_PASTA_REAL};
@@ -78,10 +78,16 @@ const pendIds=()=>[...new Set([...dirty,...touched,...(sending?[sending]:[])])];
 function cacheLocal(){if(S.example||!USER)return;try{localStorage.setItem(LS,JSON.stringify({uid:USER,pend:pendIds(),profile:S.profile,days:S.days,weights:S.weights,kit:S.kit,shop:S.shop}))}catch(e){}}
 function loadLocal(uid){let raw=null;try{raw=localStorage.getItem(LS)}catch(e){}const r=readCopy(raw,uid);
   if(r.drop){try{localStorage.removeItem(LS)}catch(e){}
-    if(r.drop==='semdono'&&r.had)NOTICE='A cópia antiga deste aparelho não dizia de que conta era e foi descartada. Seus dados vêm da conta.'}
+    if(r.drop==='semdono'&&r.had)NOTICE='A cópia antiga deste aparelho não dizia de que conta era e foi descartada. Seus dados vêm da conta.'
+    if(r.drop==='vencida')NOTICE=`Alterações que esperavam neste aparelho há mais de ${COPY_WAIT_DAYS} dias foram descartadas sem ser enviadas. Seus dados vêm da conta.`}
   if(r.copy){Object.assign(S,r.copy);r.pend.forEach(id=>touched.add(id))}}
-/** Apaga a cópia do aparelho, a não ser que ela guarde alteração por enviar (essa espera a mesma conta voltar). */
-function dropIdleCopy(){try{if(!copyPending(localStorage.getItem(LS)))localStorage.removeItem(LS)}catch(e){}}
+/** A cópia enxuta que espera a conta (waitingCopy, em docs.js), ou null. Só lê. */
+function waiting(){try{return waitingCopy(JSON.parse(localStorage.getItem(LS)||'null'),Date.now())}catch(e){return null}}
+/** Sem sessão, a cópia do aparelho ou some ou fica enxuta: se guarda alteração por enviar, fica só com os documentos
+    pendentes, o id da conta e a data, esperando a mesma conta voltar por até COPY_WAIT_DAYS dias; o resto (perfil, peso,
+    alimentação, cozinha e compras que a conta já tem) é apagado. Sem nada por enviar, ou vencido o prazo, some inteira. */
+function dropIdleCopy(){try{const w=waiting();if(w)localStorage.setItem(LS,JSON.stringify(w));else localStorage.removeItem(LS)}
+  catch(e){try{localStorage.removeItem(LS)}catch(e2){}}} // sem espaço para regravar: não fica nada
 function body(id){if(id==='avisos')return agenda();if(id==='profile')return S.profile;if(id==='weights')return {log:S.weights};if(id==='kitchen')return S.kit;if(id==='shop')return S.shop;
   const d=S.days[id.slice(2)];return d&&(d.entries.length||d.plan.length||d.water)?d:null}
 function save(...ids){if(S.example)return;if(!ids.includes('avisos'))ids.push('avisos');ids.forEach(id=>{if(col)dirty.add(id);else touched.add(id)});cacheLocal();if(col){clearTimeout(ftimer);ftimer=setTimeout(flush,500)}}
@@ -468,6 +474,9 @@ const ACT={
  tripedit:d=>{S.tripEdit=d.w;render();const el=document.getElementById('ts-'+d.w);if(el){el.focus();el.select()}},
  clearshop:()=>{leaveExample();S.shop.items=(S.shop.items||[]).filter(i=>!i.done);save('shop');render()},
  usetdee:d=>{const p=Object.assign({sex:'f',age:30,h:165,w:65,act:1.375,goal:0},S.profile||{});p.tdee=+d.n;p.t=calc(p);p.started=true;S.profile=p;save('profile');toast('Metas recalculadas com o gasto estimado');render()},
+ // Tela de entrada: descartar a cópia que espera a conta voltar (só a chave do Manga).
+ waitask:()=>redrawWait(true,'#lg-wait [data-a="waitkeep"]'),waitkeep:()=>redrawWait(false,'#lg-wait [data-a="waitask"]'),
+ waitdrop:()=>{if(started)return;try{localStorage.removeItem(LS)}catch(e){}$('#lg-wait')?.remove();toast('Alterações descartadas deste aparelho.');$('#lg-e')?.focus()},
  wipe:d=>{if(!d.sure){const b=$('[data-a="wipe"]');b.dataset.sure='1';b.textContent='Toque de novo para apagar tudo';return}
    const ids=['profile','weights','kitchen','shop',...Object.keys(S.days).map(k=>'d-'+k)];S.profile=null;S.days={};S.weights={};S.kit={recipes:[],stock:[],products:[]};S.shop={items:[]};S.example=false;try{localStorage.removeItem(LS)}catch(e){}
    ids.forEach(i=>(col?dirty:touched).add(i));cacheLocal();if(col)flush();toast('Dados apagados');go('hoje')} // sem conexão, o pedido de apagar fica na cópia e segue quando a conta responder
@@ -497,7 +506,15 @@ addEventListener('hashchange',()=>{if(!started)return;const v=hashView();if(v!==
 /* ---------- início ---------- */
 function showLogin(msg){$('#nav').hidden=true;$('#scroll').innerHTML=`<form class="login" data-f="login"><div class="brand" style="font-size:34px">${LOGO}Manga</div><p class="mut">Planeje quando, o que e quanto comer, cozinhar e comprar. Entre para continuar.</p>${band()}
   <label class="f">E-mail<input class="inp" id="lg-e" type="email" autocomplete="username" required></label><label class="f">Senha<input class="inp" id="lg-p" type="password" autocomplete="current-password" required></label>
-  ${msg?`<p class="sm" style="color:var(--pro)" role="alert">${esc(msg)}</p>`:''}<button class="btn" type="submit">Entrar</button><p class="xs mut">É a mesma conta do Aranda.</p></form>`}
+  ${msg?`<p class="sm" style="color:var(--pro)" role="alert">${esc(msg)}</p>`:''}<button class="btn" type="submit">Entrar</button><p class="xs mut">É a mesma conta do Aranda.</p>${waitNote()}</form>`}
+/* Aviso da tela de entrada: há, neste aparelho, alterações esperando a mesma conta voltar (waitingCopy). É neutro: não diz
+   de quem são nem o que são, só que existem, até quando ficam e como apagar. Descartar pede confirmação e só mexe na
+   chave do Manga (manga:v1). */
+const dateBR=k=>k.split('-').reverse().join('/');
+function waitNote(ask){const w=waiting();if(!w)return '';
+  return ask?`<div class="note wait" id="lg-wait" role="alert"><span>Descartar apaga deste aparelho o que ainda não foi enviado para a conta. Não dá para desfazer.</span><span class="row"><button type="button" class="btn sm ghost" data-a="waitkeep">Cancelar</button><button type="button" class="btn sm" data-a="waitdrop">Descartar</button></span></div>`
+    :`<div class="note wait" id="lg-wait"><span>Há alterações deste aparelho esperando a conta voltar. Se a mesma conta entrar, elas são enviadas; se outra entrar, são descartadas. Ficam guardadas até ${dateBR(waitUntil(w))}.</span><span class="row"><button type="button" class="btn sm ghost" data-a="waitask">Descartar</button></span></div>`}
+function redrawWait(ask,focus){const el=$('#lg-wait');if(!el||started)return;el.outerHTML=waitNote(ask);$(focus)?.focus()}
 async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p').value;const {error}=await supabase.auth.signInWithPassword({email,password});
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
@@ -506,9 +523,9 @@ function reset(){col=null;dirty.clear();touched.clear();clearTimeout(ftimer);sen
   Object.assign(S,{profile:null,days:{},weights:{},kit:{recipes:[],stock:[],products:[]},shop:{items:[]},real:null,tripEdit:null,view:'hoje',date:today(),example:false,sync:'local'})}
 /* Saiu da conta.
    - Pelo botão Sair desta aba (byButton): a cópia do aparelho é apagada. A pessoa já foi avisada se havia algo por enviar.
-   - Por fora (outra aba, Aranda ou Real no mesmo endereço, sessão vencida): se há alteração por enviar, a cópia fica no
-     aparelho, marcada com o id da conta; é enviada quando a mesma conta voltar e descartada se outra entrar. Sem nada por
-     enviar, é apagada.
+   - Por fora (outra aba, Aranda ou Real no mesmo endereço, sessão vencida): se há alteração por enviar, fica no aparelho
+     só o que falta enviar (dropIdleCopy), marcado com o id da conta e a data; é enviado quando a mesma conta voltar,
+     descartado se outra entrar e descartado depois de COPY_WAIT_DAYS dias. Sem nada por enviar, tudo é apagado.
    O Manga só mexe na própria chave (manga:v1): não toca em real:v1 nem no IndexedDB do Aranda. */
 function leave(byButton){if(!byButton&&USER&&pendIds().some(x=>x!=='avisos'))cacheLocal();reset();
   if(byButton){try{localStorage.removeItem(LS)}catch(e){}}else dropIdleCopy();showLogin()}
@@ -521,7 +538,9 @@ async function signOut(){let still=false;const alive=async()=>{try{return !!(awa
   if(started)leave(true);else{try{localStorage.removeItem(LS)}catch(e){}}LEAVING=false}
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
   if(started)return;started=true;USER=uid;$('#nav').hidden=false;loadLocal(uid);
-  if(!S.profile&&!Object.keys(S.days).length&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length){S.example=true;buildExample()}
+  // Dia de exemplo só em aparelho sem nada E sem pendência: com pendência guardada (a cópia enxuta traz só o que falta
+  // enviar), o exemplo entraria no lugar do documento pendente e seria gravado na conta quando ela respondesse.
+  if(!touched.size&&!S.profile&&!Object.keys(S.days).length&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length){S.example=true;buildExample()}
   S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
 else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT')leave(LEAVING);else if(ev==='INITIAL_SESSION'){dropIdleCopy();showLogin()}})} // abriu sem sessão: cópia sem nada por enviar é apagada

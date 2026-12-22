@@ -1,0 +1,49 @@
+R5-07b (Manga): cópia que espera a conta. Gerado em 2026-12-22T03:52:29Z sobre 87af1b1 + as alterações deste commit. Build com projeto fictício, Supabase de mentira.
+
+== npm test
+ok 11 - R5-07b: sem sessão, fica no aparelho só o que falta enviar, com dono e data
+ok 12 - R5-07b: a espera tem prazo (30 dias), reler não renova a data, e cópia vencida não é lida
+ok 13 - R5-07b: o prazo é uma constante só, marcada como suposição à espera do dono
+ok 25 - R5-07a: nome de tela e de ação que vem de fora só vale se for chave própria do mapa
+# tests 29
+# pass 29
+# fail 0
+
+== node scripts/troca-de-conta.cjs 4873
+ok 1. A entra: vê a própria lista e a cópia do aparelho leva o id da conta
+ok 2. a reserva do Real aparece por ida e não é guardada na cópia do Manga
+ok 3. ida concluída sem valor: nada é gravado, o documento shop fica como era
+ok 4. valor que não é número é recusado e nada é gravado
+ok 5. "Quanto custou?" grava `spent` em um item comprado da ida, e só nele; o resto do documento não muda
+ok 6. desmarcar um item não deixa `spent` em item por comprar
+ok 7. nenhuma escrita em real_docs
+ok 8. Sair: a cópia do aparelho some, a tela de entrada não mostra dado e a saída é só deste aparelho (scope=local)
+ok 9. B entra no mesmo navegador: não vê nada de A, e a cópia passa a ser de B
+ok 10. texto hostil vindo da conta (ids, nomes, números, datas) aparece como texto e nunca vira HTML, nas cinco telas
+ok 11. cópia antiga sem dono, aberta sem sessão: apagada antes de qualquer conta entrar
+ok 12. cópia antiga sem dono, aberta com sessão: descartada com aviso; não aparece nem é gravada na conta que entrou
+ok 13. saída por outro app com alteração por enviar: a cópia fica, com dono e pendência, e a tela de entrada não mostra dado
+ok 14. a cópia que espera é enxuta: só o documento por enviar (shop), o id da conta e a data; perfil, peso, dias e cozinha saíram
+ok 15. a tela de entrada avisa, sem mostrar dado, e diz até quando guarda (21/01/2027); reabrir não renova a data
+ok 16. Descartar pede confirmação (o foco vai para Cancelar); Cancelar volta ao aviso e nada é apagado
+ok 17. a mesma conta volta: o que faltava é enviado
+ok 18. outra conta entra no lugar: a cópia pendente de A é descartada, sem aparecer nem ser gravada em B (o que A não enviou se perde)
+ok 19. Sair com alteração não enviada: avisa e espera a confirmação; nada é apagado
+ok 20. "Sair mesmo assim": sai e apaga a cópia
+ok 21. abrir sem sessão: cópia sem nada por enviar é apagada; com pendência, fica esperando a mesma conta
+ok 22. e a cópia inteira encontrada sem sessão é enxugada na hora: fica só o peso por enviar, com data
+ok 23. Descartar, confirmado: a cópia some do aparelho e o aviso sai da tela
+ok 24. cópia à espera há 31 dias, aberta sem sessão: apagada, sem aviso
+ok 25. cópia à espera há 29 dias: continua esperando, com aviso
+ok 26. e a pendência guardada sobe quando a mesma conta entra
+ok 27. cópia vencida, aberta com a sessão de pé: descartada com aviso na tela; nada dela é gravado na conta
+ok 28. só a cozinha por enviar: a receita sobe, o resto vem da conta e nada do dia de exemplo é gravado
+ok 29. sem conseguir ler o Real, a lista de compras funciona igual, sem a linha da reserva
+ok 30. as chaves dos vizinhos (real:v1, treinos.theme, real.theme) saíram intactas de todas as entradas e saídas
+ok 31. toda consulta levou o id da conta; nenhuma escrita em real_docs; nenhum pedido a outro endereço
+ok 32. nenhum erro no console
+
+32 conferências passaram.
+
+== node scripts/enderecos-estranhos.cjs 4873 (não regrediu)
+14 conferências passaram.

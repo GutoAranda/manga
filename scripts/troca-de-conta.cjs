@@ -3,7 +3,8 @@
 // Prova: a cópia do aparelho (manga:v1) é da conta que a gravou; sair limpa; nada de A aparece ou é gravado em B; cópia
 // sem dono (versão antiga) é descartada com aviso; saída vinda de outro app guarda o que não foi enviado para a mesma
 // conta; o Manga não toca nas chaves dos vizinhos; real_docs só é lido; o valor pago da ida fica em um item só; ida sem
-// valor não grava nada; e texto hostil vindo da conta não vira HTML. Nenhuma requisição sai para a internet.
+// valor não grava nada; e texto hostil vindo da conta não vira HTML. R5-07b: a cópia que espera a conta é enxuta (só o que
+// falta enviar, com dono e data), vale por 30 dias, avisa na entrada e dá para descartar. Nenhuma requisição sai para a internet.
 const { chromium } = require('playwright');
 const assert = require('assert');
 const { criar, contaExemplo } = require('./servidor-de-mentira.cjs');
@@ -98,6 +99,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sairPorFora(); await page.waitForSelector('#lg-e');
   c = await copia(); assert.equal(c.uid, 'u-a'); assert.ok(c.pend.includes('shop')); assert.equal((await tela()).includes('fictício'), false);
   ok('saída por outro app com alteração por enviar: a cópia fica, com dono e pendência, e a tela de entrada não mostra dado');
+  // R5-07b: o que fica é só o que falta enviar, com data. Perfil, peso, alimentação e cozinha (que a conta já tem) saem.
+  assert.deepEqual(Object.keys(c).sort(), ['at', 'days', 'pend', 'shop', 'uid', 'wait']); assert.deepEqual(c.pend, ['shop']); assert.deepEqual(c.days, {});
+  assert.equal(c.wait, 1); assert.ok(Math.abs(Date.now() - c.at) < 60000, 'a data é a de agora');
+  assert.ok(JSON.stringify(c).includes('Item pendente fictício')); for (const some of ['"age"', '"kcal"', 'profile', 'weights', 'kit']) assert.equal(JSON.stringify(c).includes(some), false, `${some} não fica no aparelho`);
+  ok('a cópia que espera é enxuta: só o documento por enviar (shop), o id da conta e a data; perfil, peso, dias e cozinha saíram');
+  const ate = new Date(c.at + 30 * 864e5), ateBR = `${String(ate.getDate()).padStart(2, '0')}/${String(ate.getMonth() + 1).padStart(2, '0')}/${ate.getFullYear()}`;
+  const aviso = () => page.evaluate(() => document.querySelector('#lg-wait')?.innerText ?? null);
+  assert.ok((await aviso()).includes('esperando a conta voltar')); assert.ok((await aviso()).includes(`Ficam guardadas até ${ateBR}`), await aviso()); assert.equal((await aviso()).includes('Item pendente'), false);
+  await page.reload(); await page.waitForSelector('#lg-e'); await sleep(300);
+  assert.equal((await copia()).at, c.at, 'reabrir o app não renova a data'); assert.ok((await aviso()).includes(ateBR));
+  ok(`a tela de entrada avisa, sem mostrar dado, e diz até quando guarda (${ateBR}); reabrir não renova a data`);
+  await page.click('[data-a=waitask]'); assert.ok((await aviso()).includes('Não dá para desfazer')); assert.equal(await page.evaluate(() => document.activeElement?.dataset.a), 'waitkeep');
+  await page.click('[data-a=waitkeep]'); assert.ok((await aviso()).includes('esperando a conta voltar')); assert.ok((await copia()).pend.includes('shop'));
+  ok('Descartar pede confirmação (o foco vai para Cancelar); Cancelar volta ao aviso e nada é apagado');
   srv.semRede = false; await page.reload(); await entrar('a@exemplo.test'); await sleep(900);
   assert.ok(shopA().some((i) => i.name === 'Item pendente fictício')); assert.deepEqual((await copia()).pend, []);
   ok('a mesma conta volta: o que faltava é enviado');
@@ -125,8 +140,41 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.evaluate(() => localStorage.setItem('manga:v1', JSON.stringify({ uid: 'u-a', pend: ['weights'], profile: { started: true }, days: {}, weights: { '2026-12-02': 77.7 }, kit: {}, shop: { items: [] } })));
   await page.reload(); await page.waitForSelector('#lg-e'); await sleep(300); assert.equal((await copia()).uid, 'u-a');
   ok('abrir sem sessão: cópia sem nada por enviar é apagada; com pendência, fica esperando a mesma conta');
+  c = await copia(); assert.deepEqual(Object.keys(c).sort(), ['at', 'days', 'pend', 'uid', 'wait', 'weights']); assert.equal('profile' in c, false);
+  ok('e a cópia inteira encontrada sem sessão é enxugada na hora: fica só o peso por enviar, com data');
+  // Descartar pelo aviso da entrada.
+  await page.click('[data-a=waitask]'); await page.click('[data-a=waitdrop]'); await sleep(200);
+  assert.equal(await copia(), null); assert.equal(await page.$('#lg-wait'), null); assert.ok((await page.evaluate(() => document.querySelector('#toast').textContent)).includes('descartadas'));
+  ok('Descartar, confirmado: a cópia some do aparelho e o aviso sai da tela');
+  // Prazo vencido (31 dias): some sem ser lida, sem aviso na entrada; nada sobe para a conta.
+  const velha = (dias, extra = {}) => JSON.stringify({ uid: 'u-a', pend: ['weights'], wait: 1, at: Date.now() - dias * 864e5, days: {}, weights: { '2026-11-03': 66.6 }, ...extra });
+  await page.evaluate((v) => localStorage.setItem('manga:v1', v), velha(31)); await page.reload(); await page.waitForSelector('#lg-e'); await sleep(300);
+  assert.equal(await copia(), null); assert.equal(await page.$('#lg-wait'), null);
+  ok('cópia à espera há 31 dias, aberta sem sessão: apagada, sem aviso');
+  await page.evaluate((v) => localStorage.setItem('manga:v1', v), velha(29)); await page.reload(); await page.waitForSelector('#lg-e'); await sleep(300);
+  assert.ok((await copia()).pend.includes('weights')); assert.ok(await page.$('#lg-wait'));
+  ok('cópia à espera há 29 dias: continua esperando, com aviso');
+  await page.evaluate((v) => localStorage.setItem('manga:v1', v), velha(29)); // volta a pendência de peso para o caso seguinte
+  await page.evaluate(() => { const o = JSON.parse(localStorage.getItem('manga:v1')); o.weights = { '2026-12-02': 77.7 }; localStorage.setItem('manga:v1', JSON.stringify(o)); });
   await entrar('a@exemplo.test'); await sleep(600); assert.equal(srv.manga['u-a'].get('weights').log['2026-12-02'], 77.7);
   ok('e a pendência guardada sobe quando a mesma conta entra');
+  assert.ok((await copia()).profile && !(await copia()).wait, 'com a conta de volta, a cópia do aparelho volta a ser a inteira, sem prazo');
+  // Vencida com a sessão de pé (entrou pelo Real ou pelo Aranda e só depois abriu o Manga): descartada com aviso, nada sobe.
+  await page.evaluate((v) => localStorage.setItem('manga:v1', v), velha(31)); const gV = srv.gravacoes.length;
+  await page.reload(); await page.waitForSelector('#nav button'); await sleep(900);
+  assert.ok((await page.evaluate(() => document.querySelector('#toast').textContent)).includes('há mais de 30 dias'));
+  assert.equal(srv.manga['u-a'].get('weights').log['2026-11-03'], undefined); assert.equal(srv.gravacoes.slice(gV).filter((g) => !g.endsWith(':avisos')).length, 0);
+  ok('cópia vencida, aberta com a sessão de pé: descartada com aviso na tela; nada dela é gravado na conta');
+  // Só a cozinha por enviar (receita criada sem rede): ao voltar, sobe a receita, e o dia de exemplo NÃO entra na conta.
+  await sair(); await page.waitForSelector('#lg-e'); await sleep(500); // a saída pelo botão apaga a chave mais uma vez logo depois de mostrar a entrada: espera antes de plantar a cópia
+  await page.evaluate(() => localStorage.setItem('manga:v1', JSON.stringify({ uid: 'u-a', pend: ['kitchen'], wait: 1, at: Date.now(), days: {}, kit: { recipes: [{ id: 'u-9', name: 'Receita pendente fictícia', y: 2, ing: [['Arroz, tipo 1, cozido', 100]], custom: 1 }], stock: [], products: [] } })));
+  await page.reload(); await page.waitForSelector('#lg-e'); const gK = srv.gravacoes.length; await entrar('a@exemplo.test');
+  for (let i = 0; i < 40 && !srv.manga['u-a'].get('kitchen'); i++) await sleep(250); await sleep(600); // espera o envio chegar (até 10 s), sem depender de tempo fixo
+  const kit = srv.manga['u-a'].get('kitchen'); assert.equal(kit.recipes[0].name, 'Receita pendente fictícia'); assert.deepEqual(kit.stock, [], 'o estoque de exemplo não foi gravado na conta');
+  const gravK = [...new Set(srv.gravacoes.slice(gK).map((g) => g.split(':').pop()))];
+  assert.ok(gravK.includes('kitchen') && gravK.every((g) => g === 'kitchen' || g === 'avisos'), `só o documento pendente (e os avisos) foi gravado: ${gravK}`);
+  await ir('compras'); assert.ok((await tela()).includes('Arroz fictício'), 'o resto veio da conta');
+  ok('só a cozinha por enviar: a receita sobe, o resto vem da conta e nada do dia de exemplo é gravado');
 
   // O Real fora do ar (ou sem a tabela): a lista segue como sempre foi.
   srv.realFora = true; await page.reload(); await page.waitForSelector('#nav button'); await sleep(900); await ir('compras'); await sleep(500);

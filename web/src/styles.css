@@ -66,6 +66,8 @@ nav .fab span{background:var(--fab)!important;color:#fff}
 .mc .v{font:500 17px var(--disp);font-variant-numeric:tabular-nums}
 .bar{height:5px;border-radius:3px;background:var(--sf2);overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
 .note{background:var(--car-s);border-radius:16px;padding:12px 14px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+/* aviso da tela de entrada (cópia que espera a conta): texto em cima, botões embaixo, com alvo de toque de 44 px */
+.note.wait>span:first-child{flex:1 1 100%}.note.wait .btn{min-height:44px}
 /* refeições */
 .meal{padding:6px 16px 8px;gap:0}
 .meal header{display:flex;align-items:center;gap:8px;padding:8px 0}

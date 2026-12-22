@@ -1,6 +1,7 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, copyPending, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, realTrips, reservedFor, MAX_MONEY } from './docs.js';
+import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, copyPending, waitingCopy, waitUntil, COPY_WAIT_DAYS, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, realTrips, reservedFor, MAX_MONEY } from './docs.js';
 
 const item = (o) => ({ id: 'i1', name: 'Arroz fictício', qty: '1 kg', cat: 'm', done: false, src: 'plano', when: '2026-12-26', ...o });
 
@@ -77,6 +78,65 @@ test('cópia com alteração por enviar: precisa de dono; "avisos" sozinho não 
   assert.equal(copyPending(JSON.stringify({ pend: ['shop'] })), false); // sem dono não dá para saber em que conta gravar
   assert.equal(copyPending(JSON.stringify({ uid: 'u-a', pend: ['qualquer'] })), false);
   assert.equal(copyPending(null), false); assert.equal(copyPending('{'), false);
+});
+
+// R5-07b. Dados fictícios. A regra é a do Real (logic.js, waitingCopy), com os documentos do Manga.
+const DIA = 864e5, AGORA = Date.UTC(2026, 11, 22, 12);
+const inteira = () => ({ uid: 'u-a', pend: ['shop', 'avisos', 'd-2026-12-22', 'x', 'shop'],
+  profile: { started: true, sex: 'f', age: 30, h: 165, w: 65 }, weights: { '2026-12-20': 70.1, '2026-12-22': 69.9 },
+  days: { '2026-12-21': { entries: [{ id: 'e1', meal: 'cafe', name: 'Pão fictício', g: 50, kcal: 150 }], plan: [], water: 500 }, '2026-12-22': { entries: [{ id: 'e2', meal: 'almoco', name: 'Almoço pendente', g: 300, kcal: 600 }], plan: [], water: 250 } },
+  kit: { recipes: [{ id: 'u-1', name: 'Receita inventada', y: 2, ing: [] }], stock: [], products: [] }, shop: { items: [item({ name: 'Item pendente fictício' })] } });
+
+test('R5-07b: sem sessão, fica no aparelho só o que falta enviar, com dono e data', () => {
+  const o = inteira(), antes = JSON.stringify(o), w = waitingCopy(o, AGORA);
+  assert.equal(JSON.stringify(o), antes, 'não altera a cópia recebida');
+  assert.deepEqual(Object.keys(w).sort(), ['at', 'days', 'pend', 'shop', 'uid', 'wait']);
+  assert.deepEqual([w.uid, w.pend, w.wait, w.at], ['u-a', ['shop', 'd-2026-12-22'], 1, AGORA]); // "avisos", id estranho e repetido saem
+  assert.deepEqual(Object.keys(w.days), ['2026-12-22']); assert.equal(w.shop.items[0].name, 'Item pendente fictício');
+  const txt = JSON.stringify(w);
+  for (const some of ['Pão fictício', '70.1', '69.9', 'Receita inventada', '"age"', '"sex"', 'profile', 'weights', 'kit']) assert.equal(txt.includes(some), false, `${some} não fica no aparelho`);
+  // Cada documento, sozinho, leva só o próprio conteúdo.
+  for (const [id, campo] of [['profile', 'profile'], ['weights', 'weights'], ['kitchen', 'kit'], ['shop', 'shop']]) {
+    const um = waitingCopy({ ...inteira(), pend: [id] }, AGORA);
+    assert.deepEqual(Object.keys(um).sort(), ['at', 'days', 'pend', 'uid', 'wait', campo].sort(), id); assert.deepEqual(um.days, {});
+  }
+  // Pedido de apagar que não chegou à conta (documento pendente sem conteúdo): fica só o id.
+  const apagar = waitingCopy({ uid: 'u-a', pend: ['profile', 'd-2026-12-21', 'shop'], profile: null, days: {}, weights: {}, kit: {}, shop: { items: [] } }, AGORA);
+  assert.deepEqual(apagar.pend, ['profile', 'd-2026-12-21', 'shop']); assert.equal('profile' in apagar, false); assert.deepEqual(apagar.days, {});
+  // Nada a esperar: sem dono, sem pendência, só "avisos", formato estranho.
+  for (const nada of [null, 5, 'x', [], {}, { pend: ['shop'] }, { uid: '', pend: ['shop'] }, { uid: 'u-a' }, { uid: 'u-a', pend: 'shop' }, { uid: 'u-a', pend: [] }, { uid: 'u-a', pend: ['avisos'] }, { uid: 'u-a', pend: ['constructor', '__proto__', 'd-hoje'] }]) assert.equal(waitingCopy(nada, AGORA), null, JSON.stringify(nada));
+  // Dia com nome interno não puxa nada do protótipo.
+  assert.deepEqual(waitingCopy({ uid: 'u-a', pend: ['d-2026-12-22'], days: Object.create({ '2026-12-22': { entries: [1] } }) }, AGORA).days, {});
+});
+
+test('R5-07b: a espera tem prazo (30 dias), reler não renova a data, e cópia vencida não é lida', () => {
+  assert.equal(COPY_WAIT_DAYS, 30);
+  const w = waitingCopy(inteira(), AGORA);
+  assert.equal(waitUntil(w), new Date(AGORA + 30 * DIA).toLocaleDateString('sv')); // AAAA-MM-DD no fuso do aparelho
+  // Reler (cada abertura do app sem sessão) mantém a data do começo da espera e não muda mais nada.
+  const de_novo = waitingCopy(w, AGORA + 10 * DIA); assert.deepEqual(de_novo, w);
+  assert.deepEqual(waitingCopy(w, AGORA + 30 * DIA), w, 'no trigésimo dia ainda espera');
+  assert.equal(waitingCopy(w, AGORA + 30 * DIA + 1), null, 'passou do prazo: descartada');
+  assert.equal(copyPending(JSON.stringify(w), AGORA + 29 * DIA), true); assert.equal(copyPending(JSON.stringify(w), AGORA + 31 * DIA), false);
+  // Data impossível (no futuro, zero, texto) não estica o prazo: a espera conta de agora.
+  for (const at of [AGORA + 5 * DIA, 0, -1, '2026', null, NaN]) assert.equal(waitingCopy({ ...w, at }, AGORA).at, AGORA, String(at));
+  // Cópia inteira (app em uso) não tem prazo: a marca `wait` só existe na cópia enxuta.
+  assert.equal(waitingCopy({ ...inteira(), at: 1 }, AGORA).at, AGORA);
+  // Leitura pela conta dona: dentro do prazo volta só o pendente; vencida é descartada sem ser lida; de outra conta, descartada.
+  const lida = readCopy(JSON.stringify(w), 'u-a', AGORA + DIA);
+  assert.deepEqual(lida.pend, ['shop', 'd-2026-12-22']); assert.equal(lida.copy.profile, null); assert.deepEqual(lida.copy.weights, {}); assert.deepEqual(Object.keys(lida.copy.days), ['2026-12-22']);
+  assert.deepEqual(readCopy(JSON.stringify(w), 'u-a', AGORA + 31 * DIA), { drop: 'vencida' });
+  assert.deepEqual(readCopy(JSON.stringify(w), 'u-b', AGORA + DIA), { drop: 'outra' });
+  assert.equal(readCopy(JSON.stringify({ ...inteira(), at: 1 }), 'u-a', AGORA).drop, undefined, 'cópia inteira não vence');
+});
+
+test('R5-07b: o prazo é uma constante só, marcada como suposição à espera do dono', () => {
+  const src = readFileSync(new URL('./docs.js', import.meta.url), 'utf8'), app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(src, /export const COPY_WAIT_DAYS = 30; \/\/ suposição: aguardando decisão do dono/);
+  assert.equal([...src.matchAll(/\b30\b/g)].length, 1, 'o número 30 aparece uma vez só em docs.js');
+  assert.equal(/\b30 dias\b/.test(app), false, 'a tela escreve o prazo a partir da constante');
+  // Dia de exemplo nunca entra com pendência guardada (senão o exemplo seria gravado na conta no lugar do pendente).
+  assert.match(app, /if\(!touched\.size&&!S\.profile&&/);
 });
 
 test('ida ao mercado: data vencida conta como hoje; sem data fica à parte', () => {

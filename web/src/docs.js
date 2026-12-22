@@ -85,26 +85,65 @@ export const docId = (id) => typeof id === 'string' && (['profile', 'weights', '
 
 /* ---------- cópia do aparelho (localStorage "manga:v1") ----------
    A cópia leva o id da conta que a gravou (`uid`) e os documentos alterados que ainda não chegaram à conta (`pend`).
-   Só a mesma conta lê a cópia. Cópia de outra conta, ou sem dono (de versão antiga), é descartada. */
+   Só a mesma conta lê a cópia. Cópia de outra conta, ou sem dono (de versão antiga), é descartada.
+   Sem sessão (saíram por outro app do mesmo endereço, a sessão venceu, ou o app abriu deslogado), a cópia não fica
+   inteira no aparelho: ou some, ou vira a cópia enxuta de `waitingCopy`, com prazo. É a regra do Real (logic.js). */
 const hasData = (o) => !!(o.profile || Object.keys(o.days || {}).length || Object.keys(o.weights || {}).length || (o.shop?.items || []).length || (o.kit?.stock || []).length || (o.kit?.recipes || []).length || (o.kit?.products || []).length);
 
 /**
  * Lê a cópia para a conta `uid`. Devolve { copy, pend } quando a cópia é dela, ou { drop } com o motivo:
- * 'outra' (é de outra conta), 'semdono' (versão antiga; `had` diz se havia dado dentro) ou 'ruim' (não é o que o app grava).
+ * 'outra' (é de outra conta), 'semdono' (versão antiga; `had` diz se havia dado dentro), 'ruim' (não é o que o app grava)
+ * ou 'vencida' (cópia que esperava a conta e passou do prazo de COPY_WAIT_DAYS dias). `now` é o relógio, em ms.
  */
-export function readCopy(raw, uid) {
+export function readCopy(raw, uid, now = Date.now()) {
   if (raw == null) return {};
   let o; try { o = JSON.parse(raw); } catch (e) { return { drop: 'ruim' }; }
   if (!obj(o)) return { drop: 'ruim' };
   if (typeof o.uid !== 'string' || !o.uid) return { drop: 'semdono', had: hasData(o) };
   if (!uid || o.uid !== uid) return { drop: 'outra' };
+  if (o.wait && !waitingCopy(o, now)) return { drop: 'vencida' };
   const ds = {}; for (const k of Object.keys(obj(o.days) ? o.days : {})) if (isDate(k)) ds[k] = cleanDay(o.days[k]);
   return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId) };
 }
 
-/** A cópia guarda alteração que ainda não foi enviada? Só conta se tiver dono; "avisos" sozinho não conta (é recalculado). */
-export function copyPending(raw) {
-  try { const o = JSON.parse(raw || 'null'); return obj(o) && typeof o.uid === 'string' && !!o.uid && arr(o.pend).some((id) => docId(id) && id !== 'avisos'); } catch (e) { return false; }
+/** Por quantos dias a cópia com alteração por enviar espera, no aparelho, a mesma conta voltar. */
+export const COPY_WAIT_DAYS = 30; // suposição: aguardando decisão do dono
+const WAIT_DOCS = { profile: 'profile', weights: 'weights', kitchen: 'kit', shop: 'shop' }; // id do documento -> campo da cópia
+
+/**
+ * O que fica guardado no aparelho quando a sessão acaba (ou o app abre sem sessão) e há alteração que não chegou à conta.
+ * `o` é a cópia como está no aparelho (manga:v1, já lida do JSON); `now`, o relógio em ms. Devolve a cópia enxuta, ou
+ * null quando não há o que esperar (aí quem chama apaga a chave):
+ * - fica só o que falta enviar: o id da conta (`uid`), a lista `pend` e o conteúdo dos documentos dela. Perfil, peso,
+ *   alimentação, cozinha e compras que a conta já tem saem: sem sessão, o aparelho não guarda o que a conta já guarda;
+ * - "avisos" não conta nem fica (é recalculado). Documento pendente sem conteúdo fica só com o id: é um pedido de apagar
+ *   que ainda não chegou à conta ("Apagar todos os meus dados" feito sem conexão);
+ * - leva a marca `wait` e a data em que começou a esperar (`at`). Reler não renova a data. Passados COPY_WAIT_DAYS
+ *   dias, devolve null: a alteração não enviada é descartada;
+ * - sem dono ou sem nada pendente: null.
+ * Não altera `o`.
+ */
+export function waitingCopy(o, now) {
+  if (!obj(o) || typeof o.uid !== 'string' || !o.uid || !Array.isArray(o.pend)) return null;
+  const at = o.wait && Number.isFinite(o.at) && o.at > 0 && o.at <= now ? o.at : now;
+  if (now - at > COPY_WAIT_DAYS * 864e5) return null;
+  const out = { uid: o.uid, pend: [], wait: 1, at, days: {} };
+  for (const id of new Set(o.pend.filter((x) => docId(x) && x !== 'avisos'))) {
+    out.pend.push(id);
+    if (id.startsWith('d-')) { const k = id.slice(2); if (obj(o.days) && Object.hasOwn(o.days, k) && obj(o.days[k])) out.days[k] = o.days[k]; }
+    else if (obj(o[WAIT_DOCS[id]])) out[WAIT_DOCS[id]] = o[WAIT_DOCS[id]];
+  }
+  return out.pend.length ? out : null;
+}
+/** Até que dia (AAAA-MM-DD, no fuso do aparelho) a cópia enxuta `w` espera a conta. */
+export function waitUntil(w) { const d = new Date(w.at + COPY_WAIT_DAYS * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+/**
+ * A cópia guarda alteração que ainda não foi enviada, dentro do prazo de espera? Só conta se tiver dono; "avisos"
+ * sozinho não conta (é recalculado). A regra está em waitingCopy.
+ */
+export function copyPending(raw, now = Date.now()) {
+  try { return !!waitingCopy(JSON.parse(raw || 'null'), now); } catch (e) { return false; }
 }
 
 /* ---------- ida ao mercado ----------

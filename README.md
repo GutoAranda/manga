@@ -56,8 +56,16 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
 - **Cópia do aparelho** (`localStorage["manga:v1"]`): leva o id da conta (`uid`) e os documentos ainda não enviados
   (`pend`). Só a mesma conta lê a cópia; de outra conta ou sem dono (versão antiga) ela é descartada. "Sair" encerra a
   sessão só neste aparelho e apaga a cópia (avisa antes se há algo por enviar). Se a sessão for encerrada por outro app
-  do mesmo endereço, a cópia só fica se houver alteração por enviar, esperando a mesma conta. O Manga não toca nas
-  chaves dos outros apps.
+  do mesmo endereço (ou o app abrir sem sessão), a cópia só fica se houver alteração por enviar, e fica **enxuta**: só os
+  documentos por enviar, o id da conta e a data em que a espera começou (`wait`, `at`). Perfil, peso, alimentação,
+  cozinha e compras que a conta já tem saem do aparelho. A espera vale por 30 dias (`COPY_WAIT_DAYS` em
+  `web/src/docs.js`, uma constante só; **suposição, aguardando decisão do dono**); depois disso a alteração não enviada
+  é descartada. A tela de entrada avisa que há alterações à espera, diz até que dia ficam e tem o botão Descartar. Se a
+  mesma conta entrar, elas são enviadas; se outra entrar, são descartadas. É a mesma regra do Real. Limite conhecido: o
+  enxugamento acontece quando o Manga roda; se a sessão for encerrada pelo Real ou pelo Aranda e o Manga não for aberto
+  depois, a cópia inteira continua no aparelho até a próxima abertura. O Manga não toca nas chaves dos outros apps.
+- **Endereço estranho** (`#constructor`, `#__proto__` ou qualquer coisa que não seja uma das cinco telas): cai em Hoje
+  e o endereço vira `#hoje`.
 - **Arquivos guardados** (`web/public/sw.js`): só apaga caches com o prefixo `manga-` e só atende a pasta do Manga.
 - **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
   Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
@@ -68,7 +76,9 @@ Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios
 `npm run build` feito e `npx vite preview web --port 4881` rodando:
 
 ```bash
-node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia, `spent`, escape
+node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia à espera (enxuta, prazo, aviso), `spent`, escape
+node scripts/enderecos-estranhos.cjs 4881  # #constructor, #__proto__, #valueOf, #toString e outros caem em Hoje
+node scripts/capturar-entrada.cjs 4881     # tela de entrada com o aviso: capturas, contraste, toque e sobreposição
 node scripts/caches-vizinhos.cjs 4881  # o guardião de arquivos não apaga cache de vizinho
 node scripts/capturar.cjs 4881 depois  # capturas em 3 tamanhos e 2 temas (pasta shots/)
 ```
