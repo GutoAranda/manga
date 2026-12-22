@@ -62,7 +62,7 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
 - **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
   Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
 - **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
-  (`VITE_PASTA_ARANDA`, `VITE_PASTA_REAL`, por exemplo `/real/`). Vazio, o atalho não é desenhado.
+  (`VITE_PASTA_ARANDA=/treinos/`, `VITE_PASTA_REAL=/real/`; o Manga fica em `/manga/`). Vazio, o atalho não é desenhado.
 
 Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios; nada sai para a internet). Com
 `npm run build` feito e `npx vite preview web --port 4881` rodando:
