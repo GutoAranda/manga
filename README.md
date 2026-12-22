@@ -67,6 +67,9 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
 - **Endereço estranho** (`#constructor`, `#__proto__` ou qualquer coisa que não seja uma das cinco telas): cai em Hoje
   e o endereço vira `#hoje`.
 - **Arquivos guardados** (`web/public/sw.js`): só apaga caches com o prefixo `manga-` e só atende a pasta do Manga.
+  Só resposta em HTML é guardada como página: abrir `manifest.webmanifest` ou um ícone na barra de endereço não troca a
+  página guardada (antes trocava, e sem rede o app mostrava o texto do manifesto). Diferença para o Real: o JS e o CSS
+  são guardados na segunda carga, então a primeira visita, sozinha, ainda não basta para abrir sem rede.
 - **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
   Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
 - **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
@@ -80,6 +83,7 @@ node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída,
 node scripts/enderecos-estranhos.cjs 4881  # #constructor, #__proto__, #valueOf, #toString e outros caem em Hoje
 node scripts/capturar-entrada.cjs 4881     # tela de entrada com o aviso: capturas, contraste, toque e sobreposição
 node scripts/caches-vizinhos.cjs 4881  # o guardião de arquivos não apaga cache de vizinho
+node scripts/abre-sem-rede.cjs 4881    # abrir o manifesto não troca a página guardada; o app abre sem rede
 node scripts/capturar.cjs 4881 depois  # capturas em 3 tamanhos e 2 temas (pasta shots/)
 ```
 

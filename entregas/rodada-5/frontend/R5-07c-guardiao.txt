@@ -1,0 +1,38 @@
+R5-07c (Manga): guardião de arquivos. Gerado em 2026-12-22T03:55:10Z sobre e0db938 + as alterações deste commit. Build com projeto fictício.
+
+== npm test
+ok 11 - R5-07b: sem sessão, fica no aparelho só o que falta enviar, com dono e data
+ok 12 - R5-07b: a espera tem prazo (30 dias), reler não renova a data, e cópia vencida não é lida
+ok 13 - R5-07b: o prazo é uma constante só, marcada como suposição à espera do dono
+ok 25 - R5-07a: nome de tela e de ação que vem de fora só vale se for chave própria do mapa
+ok 26 - R5-07c: o guardião de arquivos só guarda como página a resposta que é HTML
+# tests 30
+# pass 30
+# fail 0
+
+== ANTES (sw.js de 87af1b1): node scripts/abre-sem-rede.cjs 4876
+ok 1. a página guardada é a do app (text/html)
+FALHOU AssertionError [ERR_ASSERTION]: navegar até manifest.webmanifest não trocou a página guardada
+    at /home/user/gutoaranda/manga/scripts/abre-sem-rede.cjs:32:12 {
+
+== DEPOIS, na raiz: node scripts/abre-sem-rede.cjs 4874
+ok 1. a página guardada é a do app (text/html)
+ok 2. navegar até manifest.webmanifest, icon.svg e icon-192.png: o arquivo é entregue e a página guardada continua a do app
+ok 3. sem rede, depois de ter aberto o manifesto: o app abre na tela de entrada (HTML), não em texto
+ok 4. sem rede, o endereço do manifesto também cai na tela do app
+ok 5. nenhum erro de página e nada barrado pela política de conteúdo
+
+5 conferências passaram. Pasta /, cache manga-v1. Informação: com UMA visita só, o Manga NÃO abre sem rede.
+
+== DEPOIS, em subpasta: node scripts/abre-sem-rede.cjs 4875 /manga/
+ok 1. a página guardada é a do app (text/html)
+ok 2. navegar até manifest.webmanifest, icon.svg e icon-192.png: o arquivo é entregue e a página guardada continua a do app
+ok 3. sem rede, depois de ter aberto o manifesto: o app abre na tela de entrada (HTML), não em texto
+ok 4. sem rede, o endereço do manifesto também cai na tela do app
+ok 5. nenhum erro de página e nada barrado pela política de conteúdo
+
+5 conferências passaram. Pasta /manga/, cache manga-v1. Informação: com UMA visita só, o Manga NÃO abre sem rede.
+
+== node scripts/caches-vizinhos.cjs 4874 (não regrediu)
+caches depois de ativar: aranda-x, manga-v1, outro, real-v3, real-x, treinos-v1
+ok: real-x e aranda-x sobrevivem; manga-velho saiu; manga-v1 ficou.
