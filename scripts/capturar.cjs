@@ -1,4 +1,4 @@
-// Capturas das telas Compras e Metas com conta fictícia e Supabase de mentira (nenhum dado real, nada sai para a internet).
+// Capturas das telas Compras e Ajustes com conta fictícia e Supabase de mentira (nenhum dado real, nada sai para a internet).
 // Uso: npm run build && npx vite preview web --port 4881 &  depois  node scripts/capturar.cjs 4881 depois [pasta]
 // Três tamanhos (celular 390, tablet 820, PC 1280) e dois temas. O prefixo ("antes" ou "depois") entra no nome do arquivo.
 const { chromium } = require('playwright');
@@ -23,8 +23,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (await page.$('[data-f=tripspent] input')) {
       await page.fill('[data-f=tripspent] input', '243,90'); await page.click('[data-f=tripspent] button[type=submit]'); await sleep(400); await shot('compras-com-valor');
     }
-    await page.evaluate(() => { location.hash = 'voce'; }); await sleep(400);
-    await page.evaluate(() => { const s = document.querySelector('#scroll'); s.scrollTop = s.scrollHeight; }); await sleep(300); await shot('voce-fim');
+    await page.evaluate(() => { location.hash = 'ajustes'; }); await sleep(400);
+    await page.evaluate(() => { const s = document.querySelector('#scroll'); s.scrollTop = s.scrollHeight; }); await sleep(300); await shot('ajustes-fim');
     await ctx.close();
   }
   await browser.close();

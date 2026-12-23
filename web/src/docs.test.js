@@ -26,7 +26,7 @@ test('o que vem de fora perde tudo que poderia virar HTML em atributo ou número
   const [i] = cleanShop({ items: [{ id: '"><img src=x onerror=alert(1)>', name: 'x', qty: 7, cat: '<b>', done: 'sim', src: '?', when: '"><svg>' }, 'lixo', null] }).items;
   assert.equal(i.id, 'imgsrcxonerroralert1'); assert.equal(i.cat, 'o'); assert.equal(i.done, true); assert.equal(i.src, 'manual'); assert.equal('when' in i, false); assert.equal(i.qty, '7');
   const d = cleanDay({ entries: [{ id: 'a"b', meal: '<x>', name: 'n', g: '<img>', por: 5, kcal: '120', p: 'x', rid: 'r-"1', pn: '2' }], water: '<s>' });
-  assert.deepEqual(d.entries[0], { kcal: 120, p: 0, c: 0, f: 0, fib: 0, na: 0, id: 'ab', meal: '', name: 'n', g: 0, por: '5', rid: 'r-1', pn: 2 });
+  assert.deepEqual(d.entries[0], { kcal: 120, p: 0, c: 0, f: 0, fib: 0, na: 0, id: 'ab', meal: 'x', name: 'n', g: 0, por: '5', rid: 'r-1', pn: 2 });
   assert.equal(d.water, 0); assert.deepEqual(d.plan, []);
   const k = cleanKit({ stock: [{ id: 's"1', rid: 'r-x', name: 'n', left: '<i>', made: 'ontem', loc: '?', per: { kcal: 'x' } }], recipes: [{ id: 'u-1', name: 'r', y: '<b>', ing: [['Arroz', '<i>'], 'x'], custom: 1 }], products: [{ id: 'p-1', name: '', ean: '789<1>', k: '10' }], rt: { cook: [0, 9, '<x>', 3, 3], shop: [], av: { meal: 0, '<x>': 1 } } });
   assert.deepEqual(k.stock[0], { id: 's1', rid: 'r-x', name: 'n', left: 0, made: '2000-01-01', loc: 'gel', per: { g: 0, kcal: 0, p: 0, c: 0, f: 0, fib: 0, na: 0 } });
@@ -135,8 +135,8 @@ test('R5-07b: o prazo é uma constante só, marcada como suposição à espera d
   assert.match(src, /export const COPY_WAIT_DAYS = 30; \/\/ suposição: aguardando decisão do dono/);
   assert.equal([...src.matchAll(/\b30\b/g)].length, 1, 'o número 30 aparece uma vez só em docs.js');
   assert.equal(/\b30 dias\b/.test(app), false, 'a tela escreve o prazo a partir da constante');
-  // Dia de exemplo nunca entra com pendência guardada (senão o exemplo seria gravado na conta no lugar do pendente).
-  assert.match(app, /if\(!touched\.size&&!S\.profile&&/);
+  // O app abre vazio, nunca com o dia de exemplo (que podia ser gravado na conta no lugar do pendente).
+  assert.doesNotMatch(app, /S\.example=true/);
 });
 
 test('ida ao mercado: data vencida conta como hoje; sem data fica à parte', () => {

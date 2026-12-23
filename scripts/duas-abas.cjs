@@ -35,7 +35,7 @@ const FALHAS = [];
     const naTela = (p) => p.evaluate(() => document.querySelector('#scroll').innerText);
     const foco = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     const chaves = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k === 'manga:v1' || k.startsWith('manga:pend:')));
-    const sair = async (p) => { await p.evaluate(() => { location.hash = 'voce'; }); await p.waitForSelector('[data-a=logout]'); await p.click('[data-a=logout]'); await sleep(1300); return p.evaluate(() => (document.querySelector('#lg-e') ? 'SAIU' : document.querySelector('#sheet')?.innerText || null)); };
+    const sair = async (p) => { await p.evaluate(() => { location.hash = 'ajustes'; }); await p.waitForSelector('[data-a=logout]'); await p.click('[data-a=logout]'); await sleep(1300); return p.evaluate(() => (document.querySelector('#lg-e') ? 'SAIU' : document.querySelector('#sheet')?.innerText || null)); };
     const ate = async (cond, msg, ms = 9000) => { const fim = Date.now() + ms; for (;;) { if (await cond()) return; if (Date.now() > fim) assert.fail(msg()); await sleep(150); } };
     try {
       await fn({ ctx, srv, abrir, compra, itens, naTela, foco, chaves, sair, ate }); assert.deepEqual(erros, [], 'sem erro de página');
@@ -98,7 +98,7 @@ const FALHAS = [];
     });
     await cenario('11. "Apagar todos os meus dados" numa aba: a outra, aberta, não traz os dados de volta', async (k) => {
       k.srv.manga['u-a'].set(`d-${hoje}`, { entries: [{ id: 'e1', meal: 'cafe', name: 'Pão fictício', por: '1 un', g: 50, kcal: 100, p: 1, c: 1, f: 1, fib: 1, na: 1 }], plan: [], water: 0 });
-      const A = await k.abrir('voce', '[data-a=wipe]'), B = await k.abrir(); await A.click('[data-a=wipe]'); await A.click('[data-a=wipe]'); await sleep(2000);
+      const A = await k.abrir('ajustes', '[data-k=dados]'), B = await k.abrir(); await A.click('[data-k=dados]'); await A.click('[data-a=wipe]'); await A.click('[data-a=wipe]'); await sleep(2000);
       await k.compra(B, 'Item depois de apagar'); await sleep(1500); assert.deepEqual(k.itens(), ['Item depois de apagar']); assert.equal(k.srv.manga['u-a'].has(`d-${hoje}`), false); assert.equal(k.srv.manga['u-a'].has('profile'), false);
     });
   } finally { await browser.close(); web.close(); fs.rmSync(dist, { recursive: true, force: true }); }

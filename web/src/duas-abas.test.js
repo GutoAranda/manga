@@ -127,12 +127,13 @@ test('LEO-17: a aba que sai porque outra apertou Sair separa a própria fila pel
 });
 
 const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const temas = css.slice(0, css.indexOf('*{box-sizing')); // só os três blocos de cores do tema
 test('MANGA-1: calorias do dia legíveis nos dois temas: fundo do cartão, texto e anel com a cor de texto do tema (4,5:1 ou mais)', () => {
   const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }, cores = (n) => [...css.matchAll(new RegExp(`--${n}:(#[0-9A-F]{6});`, 'g'))].map((m) => m[1]);
+  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }, cores = (n) => [...temas.matchAll(new RegExp(`(?:^\\s+|;)--${n}:(#[0-9A-F]{6});`, 'gm'))].map((m) => m[1]);
   const [sf, ink, mut] = ['sf', 'ink', 'mut'].map(cores); assert.deepEqual([sf.length, ink.length, mut.length], [3, 3, 3], 'claro, escuro do aparelho e escuro escolhido');
   sf.forEach((f, i) => { assert.ok(cr(f, ink[i]) >= 4.5, `texto ${ink[i]} sobre ${f}`); assert.ok(cr(f, mut[i]) >= 4.5, `apoio ${mut[i]} sobre ${f}`); });
-  assert.match(css, /\.card\.hero2\{--hero-ink:var\(--ink\);/); assert.doesNotMatch(css, /hero2\{[^}]*(?:background|[;{]color):/, 'o cartão não troca o fundo nem a cor sozinho');
+  assert.doesNotMatch(css, /hero4\{[^}]*(?:background|[;{]color|--hero-ink):/, 'o cartão não troca o fundo nem a cor sozinho');
 });
 test('MANGA-2: o que está escondido fica escondido, e sem conta a tela de entrada não registra nada', () => {
   assert.match(css, /^\[hidden\]\{display:none!important\}/m);

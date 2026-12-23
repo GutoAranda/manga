@@ -57,8 +57,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   ok('botão com ação ou destino de nome interno (constructor, __proto__, valueOf, toString): nada quebra e a tela é Hoje');
   // As telas de verdade continuam abrindo pelo endereço.
-  for (const v of ['semana', 'cozinha', 'compras', 'voce', 'hoje']) { await page.evaluate((x) => { location.hash = x; }, v); await sleep(250); const e = await estado(); assert.equal(e.hash, `#${v}`); if (v !== 'voce') assert.equal(e.marcada, v); }
+  for (const v of ['semana', 'cozinha', 'compras', 'voce', 'ajustes', 'hoje']) { await page.evaluate((x) => { location.hash = x; }, v); await sleep(250); const e = await estado(); assert.equal(e.hash, `#${v}`); if (v !== 'ajustes') assert.equal(e.marcada, v); }
   assert.deepEqual(errs, []);
-  ok('as cinco telas de verdade seguem abrindo pelo endereço');
+  ok('as seis telas de verdade seguem abrindo pelo endereço');
   await browser.close(); console.log(`\n${n} conferências passaram.`);
 })().catch((e) => { console.error('FALHOU:', e); process.exit(1); });

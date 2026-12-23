@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errs.push(m.text()); });
   const entrar = async (email) => { await page.waitForSelector('#lg-e'); await page.fill('#lg-e', email); await page.fill('#lg-p', 'senha-ficticia'); await page.click('form[data-f=login] button[type=submit]'); await page.waitForSelector('#nav button'); await sleep(900); };
   const ir = async (v) => { await page.evaluate((x) => { location.hash = x; }, v); await sleep(300); };
-  const sair = async () => { await ir('voce'); await page.click('[data-a=logout]');
+  const sair = async () => { await ir('ajustes'); await page.click('[data-a=logout]');
     // A cópia do Real, plantada abaixo, tem fila: antes de sair, o aviso diz que ela fica. Só esse aviso é confirmado aqui.
     await sleep(900); if (/^Sair agora\?\s*O que falta enviar do Real fica guardado neste aparelho\./.test(await page.evaluate(() => document.querySelector('[data-a=logoutgo]') && document.querySelector('#sheet').innerText) || '')) await page.click('[data-a=logoutgo]'); };
   const copia = () => page.evaluate(() => JSON.parse(localStorage.getItem('manga:v1') || 'null'));
