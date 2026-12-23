@@ -89,6 +89,8 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   são guardados na segunda carga, então a primeira visita, sozinha, ainda não basta para abrir sem rede.
 - **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
   Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
+- **Conta sem responder.** Em aparelho sem os dados, as telas dizem "Buscando seus dados…"; se falhar, oferecem "Tentar
+  de novo". O dia de exemplo só abre depois que a conta responde que está vazia.
 - **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
   (`VITE_PASTA_ARANDA=/treinos/`, `VITE_PASTA_REAL=/real/`; o Manga fica em `/manga/`). Vazio, o atalho não é desenhado.
 
@@ -98,6 +100,7 @@ Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios
 ```bash
 node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia à espera (enxuta, prazo, aviso), `spent`, escape
 node scripts/duas-abas.cjs             # duas abas de verdade; monta e serve sozinho, não precisa da porta
+node scripts/buscando.cjs              # "Buscando seus dados…", falha e conta vazia; monta e serve sozinho
 node scripts/enderecos-estranhos.cjs 4881  # #constructor, #__proto__, #valueOf, #toString e outros caem em Hoje
 node scripts/capturar-entrada.cjs 4881     # tela de entrada com o aviso: capturas, contraste, toque e sobreposição
 node scripts/caches-vizinhos.cjs 4881  # o guardião de arquivos não apaga cache de vizinho

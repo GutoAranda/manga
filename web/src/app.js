@@ -122,6 +122,12 @@ function adoptTabs(){if(S.example||!USER)return false;const {keep,drop}=tabCopie
    a lista dos pendentes (cópia enxuta); vazia em aparelho sem cópia. Documento fora dela abriu vazio na tela: o que a
    pessoa registrar nele antes de a conta responder é SOMADO ao da conta (mergeLate, docs.js), nunca gravado por cima. */
 let WHOLE=new Set(),lateTold=false;
+/* Este aparelho não tem os dados inteiros e a conta ainda não respondeu: 'busca' (esperando) ou 'falhou'. Vazio = nada a
+   dizer. Sem isto a tela abria vazia (ou com o dia de exemplo) como se a pessoa não tivesse dado nenhum (item 15). */
+let BUSCA='';
+const buscaNote=()=>!BUSCA?'':BUSCA==='busca'?'<div class="note" id="busca" role="status"><span>Buscando seus dados…</span></div>'
+  :'<div class="note" id="busca" role="status"><span>Não deu para buscar seus dados. Confira a internet e tente de novo. Nada se perdeu.</span><button class="btn sm" data-a="buscaconta">Tentar de novo</button></div>';
+const buscaDiz=v=>{if(BUSCA===v)return;BUSCA=v;redraw()};
 function loadLocal(uid){WHOLE=new Set();BASE.clear();WIPED.clear();OLD.clear();lateTold=false;let raw=null;try{raw=localStorage.getItem(LS)}catch(e){}const r=readCopy(raw,uid);
   if(r.drop){try{localStorage.removeItem(LS)}catch(e){}
     if(r.drop==='semdono'&&r.had)NOTICE='A cópia antiga deste aparelho não dizia de que conta era e foi descartada. Seus dados vêm da conta.'
@@ -200,9 +206,9 @@ const remote=uid=>({
     delete:async seen=>{let q=supabase.from('manga_docs').delete().eq('user_id',uid).eq('id',id);if(seen)q=q.eq('updated_at',seen);const {data,error}=await q.select('id');if(error)throw netErr(error);return !seen||data.length>0}})});
 const netErr=e=>(!navigator.onLine||!e.code||/fetch/i.test(e.message||''))?{code:'unavailable'}:e;
 let connecting=false;
-async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=true;
-  const c=remote(uid);let docs;try{docs=await Promise.race([c.get(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),10000))])}catch(e){connecting=false;
-    if(uid===USER&&WHOLE!=='all'&&!lateTold){lateTold=true;toast('A conta ainda não respondeu. O que você registrar agora é somado aos seus dados quando ela responder.',7000)}return}
+async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=true;if(WHOLE!=='all')buscaDiz('busca');
+  const c=remote(uid);let docs;try{docs=await Promise.race([c.get(),new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),10000))])}catch(e){connecting=false;if(uid!==USER)return;if(WHOLE!=='all')buscaDiz('falhou');
+    if(WHOLE!=='all'&&!lateTold){lateTold=true;toast('A conta ainda não respondeu. O que você registrar agora é somado aos seus dados quando ela responder.',7000)}return}
   connecting=false;if(uid!==USER)return; // a conta mudou enquanto a resposta vinha: o que chegou não é de quem está na tela
   docs=(Array.isArray(docs)?docs:[]).filter(d=>d&&docId(d.id)&&d.id!=='avisos');
   if(docs.length){const keep={};touched.forEach(t=>keep[t]=body(t)?clone(body(t)):null);
@@ -216,8 +222,9 @@ async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=
     Object.entries(keep).forEach(([t,b])=>{if(Object.hasOwn(mix,t))b=mix[t];else if(WHOLE!=='all'&&!WHOLE.has(t)&&t!=='avisos')b=mergeLate(t,body(t),b); // documento que abriu vazio: soma com o da conta
       if(t==='profile')S.profile=b;else if(t==='weights')S.weights=b?b.log:{};else if(t==='kitchen'&&b)S.kit=b;else if(t==='shop'&&b)S.shop=b;else if(t.startsWith('d-')){if(b)S.days[t.slice(2)]=b;else delete S.days[t.slice(2)]}});
     col=c;touched.forEach(t=>dirty.add(t))}
-  else{col=c;if(!S.example){['profile','weights','kitchen','shop'].forEach(x=>body(x)&&dirty.add(x));Object.keys(S.days).forEach(k=>dirty.add('d-'+k))}}
-  touched.clear();WHOLE='all';S.sync='conta';cacheLocal();flush();render();loadReal()}
+  // Conta sem nada e aparelho sem nada: primeira visita, e só agora dá para saber. Abre o dia de exemplo.
+  else{col=c;if(!S.example&&semNada()){S.example=true;buildExample()}if(!S.example){['profile','weights','kitchen','shop'].forEach(x=>body(x)&&dirty.add(x));Object.keys(S.days).forEach(k=>dirty.add('d-'+k))}}
+  touched.clear();WHOLE='all';BUSCA='';S.sync='conta';cacheLocal();flush();render();loadReal()}
 /* O que o Real reservou para cada ida ao mercado: só leitura do documento `plan` de real_docs (INTEGRACAO.md do Real, R3).
    Fica só na memória: valor do Real não é guardado na cópia do Manga. Se não der para ler, a tela segue como sempre foi. */
 async function loadReal(){const u=USER;if(!u||!supabase||S.example)return;let t=null;
@@ -228,6 +235,9 @@ addEventListener('online',()=>{if(col&&dirty.size)flush();else if(!col&&USER)ini
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!USER)return;if(started&&adoptTabs()&&!SH)render();if(!col)initRemote(USER).catch(()=>{});else{pullSoon(0);loadReal()}});
 
 /* ---------- dia de exemplo (primeira visita; nada é salvo) ---------- */
+/** Nada neste aparelho e nada por enviar. Com pendência guardada, o exemplo entraria no lugar do documento pendente e seria
+    gravado na conta quando ela respondesse. */
+function semNada(){if(!touched.size&&!S.profile&&!Object.keys(S.days).some(k=>body('d-'+k))&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length)return true;return false}
 function buildExample(){
   const C=Object.fromEntries(catalog().map(i=>[i.n,i]));
   const E=(n,g,meal,por)=>mkEntry(C[n],g||C[n].m[0][1],meal,por||(g?g+' g':'1 porção'));
@@ -284,7 +294,7 @@ function vHoje(){const k=S.date,d=peek(k),t=totals(k),g=T(),rem=g.kcal-t.kcal;
     ${!es.length&&!ps.length?`<p class="emp">Nada aqui.${y.length?` <button class="link" data-a="rep" data-meal="${id}">Repetir de ontem</button>`:''}</p>`:''}</section>`}).join('');
   const cups=Math.round(g.water/250);
   return `<div class="row between"><div class="brand">${LOGO}Manga</div><div class="row"><button class="ico" data-a="scan" aria-label="Ler código de barras">${IC.code}</button><button class="ico" data-a="go" data-v="voce" aria-label="Metas e progresso">${IC.voce}</button></div></div>${band()}
-  ${S.example?`<div class="note"><span>Estes são dados de exemplo, para você ver o app cheio. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="voce">Calcular as minhas</button></div>`:''}
+  ${BUSCA?buscaNote():S.example?`<div class="note"><span>Estes são dados de exemplo, para você ver o app cheio. Nada foi salvo.</span><button class="btn sm" data-a="fresh">Começar do zero</button></div>`:!S.profile?.t?`<div class="note"><span>As metas ainda são as padrão (2.000 kcal).</span><button class="btn sm" data-a="go" data-v="voce">Calcular as minhas</button></div>`:''}
   <div class="datebar"><button class="ico" data-a="date" data-k="${addDays(k,-1)}" aria-label="Dia anterior">‹</button><b>${k===today()?'Hoje, '+pkey(k).toLocaleDateString('pt-BR',{day:'numeric',month:'long'}):longDate(k)}</b><button class="ico" data-a="date" data-k="${addDays(k,1)}" aria-label="Próximo dia">›</button></div>
   <div class="wk">${wk}</div>
   <section class="card hero2"><div class="ringbox">${ring(132,t.kcal/g.kcal,'--hero-ink','--track')}<div><b>${nf(Math.abs(rem))}</b><span>kcal ${rem>=0?'restantes':'acima'}</span></div></div><div class="grow"><div class="num" style="font:600 18px var(--disp)">${nf(t.kcal)} de ${nf(g.kcal)} kcal</div><p class="sm" style="margin-top:6px">${phrase(k)}</p></div></section>
@@ -437,7 +447,7 @@ const VIEWS={hoje:vHoje,semana:vSemana,cozinha:vCozinha,compras:vCompras,voce:vV
 const isView=v=>typeof v==='string'&&Object.hasOwn(VIEWS,v);
 /** A tela que o endereço pede, ou 'hoje'. Endereço que não é tela é trocado por #hoje, sem criar passo no histórico. */
 function hashView(){const h=location.hash.slice(1);if(isView(h))return h;if(h){try{history.replaceState(null,'','#hoje')}catch(e){}}return 'hoje'}
-function render(){$('#scroll').innerHTML=(isView(S.view)?VIEWS[S.view]:vHoje)();
+function render(){const v=isView(S.view)?VIEWS[S.view]:vHoje;$('#scroll').innerHTML=(v===vHoje?'':buscaNote())+v(); // em Hoje o aviso fica abaixo da faixa
   $('#nav').innerHTML=[['hoje','Hoje'],['semana','Plano'],['+','Registrar'],['cozinha','Cozinha'],['compras','Compras']].map(([v,l])=>v==='+'?`<button class="fab" data-a="add" aria-label="Registrar refeição"><span>${IC.plus}</span></button>`:`<button data-a="go" data-v="${v}" class="${S.view===v?'on':''}" ${S.view===v?'aria-current="page"':''}>${IC[v]}${l}</button>`).join('');
   if(S.view==='voce')goalsOut()}
 function go(v){S.view=isView(v)?v:'hoje';if(S.view==='compras')loadReal();if(location.hash.slice(1)!==S.view)try{history.replaceState(null,'','#'+S.view)}catch(e){location.hash=S.view}render();$('#scroll').scrollTop=0}
@@ -532,6 +542,7 @@ const ACT={
  add:d=>openAdd(d.meal),plan:d=>openAdd(d.meal,'plan',d.k),
  smeal:d=>{SH.meal=d.meal;drawAdd()},stab:d=>{SH.tab=d.tab;SH.pick=null;SH.ai={};drawAdd()},
  scan:()=>{openAdd();SH.tab='codigo';drawAdd()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
+ buscaconta:()=>{if(USER)initRemote(USER).catch(()=>{})},
  newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async d=>{const u=USER,sure=!!d.sure,before=lsCopy();if(BUSYOUT)return;BUSYOUT=true;
    // Com alteração que ainda não chegou à conta, NESTA aba ou em outra aba do Manga, pergunta antes: saindo, a cópia
    // deste aparelho é apagada e a outra aba sai junto. "Sair mesmo assim" pergunta de novo às abas: se apareceu mais
@@ -623,7 +634,7 @@ async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p')
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
 /* Zera a memória: nada da conta que saiu fica na tela nem na fila de envio. */
-function reset(){col=null;dirty.clear();touched.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;OUT=null;BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
+function reset(){col=null;dirty.clear();touched.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;OUT=null;BUSCA='';BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
   Object.assign(S,{profile:null,days:{},weights:{},kit:{recipes:[],stock:[],products:[]},shop:{items:[]},real:null,tripEdit:null,view:'hoje',date:today(),example:false,sync:'local'})}
 /* Saiu da conta.
    - Pelo botão Sair desta aba (byButton): a cópia do aparelho é apagada. A pessoa já foi avisada se havia algo por enviar.
@@ -666,9 +677,8 @@ async function signOut(){let still=false;const alive=async()=>{try{return !!(awa
   if(started)leave(true);else wipeLocal();LEAVING=false}
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
   if(started)return;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
-  // Dia de exemplo só em aparelho sem nada E sem pendência: com pendência guardada (a cópia enxuta traz só o que falta
-  // enviar), o exemplo entraria no lugar do documento pendente e seria gravado na conta quando ela respondesse.
-  if(!touched.size&&!S.profile&&!Object.keys(S.days).length&&!Object.keys(S.weights).length&&!(S.shop.items||[]).length&&!(S.kit.stock||[]).length){S.example=true;buildExample()}
+  // Sem os dados inteiros neste aparelho, a tela diz que está buscando; o dia de exemplo espera a conta dizer que é vazia (initRemote).
+  if(WHOLE!=='all')BUSCA='busca';else if(semNada()){S.example=true;buildExample()}
   S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
 else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT')leave(LEAVING||byButtonMark());else if(ev==='INITIAL_SESSION'){dropIdleCopy();showLogin()}})} // abriu sem sessão: cópia sem nada por enviar é apagada
