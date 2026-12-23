@@ -288,6 +288,53 @@ export function leftByButton(mark, uid, since, now) {
   return obj(mark) && typeof uid === 'string' && !!uid && mark.uid === uid && Number.isFinite(mark.t) && Number.isFinite(since) && mark.t >= since && mark.t <= now;
 }
 /**
+ * LEO-17: sair pelo botão apaga do aparelho só o que a pessoa viu no aviso e aceitou perder. Sem internet a saída pode
+ * levar meio minuto; o que outra aba guardar nesse tempo não estava no aviso e fica à espera da conta. É a regra do Real.
+ * `aceitos` são pares [id do documento, texto dele]: o retrato do que esperava envio na hora do aviso. O texto é o mesmo
+ * na cópia inteira, na fila da aba e na memória; pedido de apagar ("Apagar todos os meus dados") tem texto próprio.
+ */
+export const textoDoDoc = (id, b, wiped = false) => `${wiped ? 'apagar ' : ''}${canon(cleanDoc(id, b ?? (typeof id === 'string' && id.startsWith('d-') ? {} : null)))}`;
+const textoNaCopia = (w, id) => textoDoDoc(id, id.startsWith('d-') ? w.days[id.slice(2)] : id === 'weights' ? (w.weights ? { log: w.weights } : null) : w[WAIT_DOCS[id]], arr(w.wiped).includes(id));
+/** O retrato: tudo o que espera envio no aparelho agora (a cópia inteira `copy` e as filas `items` de cada aba), da conta `uid`. */
+export function retratoDaSaida(copy, items, uid, now) {
+  const w = waitingCopy(copy, now), out = []; if (typeof uid !== 'string' || !uid) return out;
+  if (w && w.uid === uid) for (const id of w.pend) out.push([id, textoNaCopia(w, id)]);
+  for (const c of tabCopies(items, uid, now).keep) for (const id of c.pend) out.push([id, textoDoDoc(id, c.docs[id])]);
+  return out;
+}
+/**
+ * O que sobra no aparelho depois da saída pelo botão. Devolve { copy, items }: `copy` é a cópia enxuta só com o que não
+ * foi aceito perder (ou null: apagar); `items`, as filas que mudam, [chave, valor novo ou null para apagar]. Fila que não
+ * aparece em `items` fica como está. Documento com o mesmo id e outro conteúdo não foi aceito: fica. Não altera nada.
+ */
+export function semOsAceitos(copy, items, aceitos, now) {
+  const viu = new Set(arr(aceitos).map(([id, t]) => `${id} ${t}`)), w = waitingCopy(copy, now), { keep, drop } = tabCopies(items, '', now), out = drop.map((k) => [k, null]);
+  const so = (o, ids) => Object.fromEntries(ids.filter((id) => obj(o) && Object.hasOwn(o, id)).map((id) => [id, o[id]]));
+  let copia = null;
+  if (w) {
+    const pend = w.pend.filter((id) => !viu.has(`${id} ${textoNaCopia(w, id)}`));
+    if (pend.length) {
+      copia = { uid: w.uid, pend, wait: 1, at: w.at, days: so(w.days, pend.filter((id) => id.startsWith('d-')).map((id) => id.slice(2))) };
+      for (const id of pend) if (WAIT_DOCS[id] && obj(w[WAIT_DOCS[id]])) copia[WAIT_DOCS[id]] = w[WAIT_DOCS[id]];
+      if (w.base) { copia.base = so(w.base, pend); copia.wiped = arr(w.wiped).filter((id) => pend.includes(id)); }
+    }
+  }
+  for (const c of keep) {
+    const fica = c.pend.filter((id) => !viu.has(`${id} ${textoDoDoc(id, c.docs[id])}`)); if (fica.length === c.pend.length) continue;
+    const base = so(c.base, fica);
+    out.push([c.key, fica.length ? { uid: c.uid, at: c.at, pend: fica, docs: so(c.docs, fica), ...(Object.keys(base).length ? { base } : {}) } : null]);
+  }
+  return { copy: copia, items: out };
+}
+/**
+ * A aba que sai porque OUTRA apertou Sair separa a própria fila pela hora do retrato (`de`): o que foi alterado até ali
+ * estava no aviso; o que veio depois, não. `at` diz quando cada documento foi alterado (Map id -> ms); sem hora, fica.
+ */
+export function separaPelaHora(ids, at, de) {
+  const antes = [], depois = []; for (const id of ids) (Number.isFinite(at?.get(id)) && at.get(id) <= de ? antes : depois).push(id);
+  return { antes, depois };
+}
+/**
  * Antes de sair pelo botão: quantas alterações ainda não enviadas existem FORA desta aba.
  * - `copy`: a cópia do aparelho (manga:v1) ou a soma das filas das outras abas, como { uid, pend };
  * - `uid`: a conta desta aba; cópia de outra conta ou sem dono não conta;

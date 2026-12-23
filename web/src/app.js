@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
-import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, waitingCopy, waitUntil, COPY_WAIT_DAYS, TAB_COPY, tabCopy, tabCopies, adoptDoc, mergeTabs, cleanDoc, sameDoc, leftByButton, pendingElsewhere, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
+import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, waitingCopy, waitUntil, COPY_WAIT_DAYS, TAB_COPY, tabCopy, tabCopies, adoptDoc, mergeTabs, cleanDoc, sameDoc, leftByButton, textoDoDoc, retratoDaSaida, semOsAceitos, separaPelaHora, pendingElsewhere, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
 import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
@@ -81,6 +81,8 @@ const pendIds=()=>[...new Set([...dirty,...touched,...(sending?[sending]:[])])];
    apagar por inteiro ("Apagar todos os meus dados"): esses não se somam com nada. */
 const BASE=new Map(),WIPED=new Set(),OLD=new Set(); // OLD: pendentes de uma cópia gravada por versão sem base (vale o documento do aparelho, como era)
 const pendBase=()=>Object.fromEntries(pendIds().filter(id=>BASE.has(id)&&!WIPED.has(id)).map(id=>[id,BASE.get(id)]));
+/* Quando cada documento da fila foi alterado: a aba que sai porque outra apertou Sair separa o que estava no aviso do que veio depois (LEO-17). */
+const AT=new Map(),hora=(...ids)=>ids.forEach(id=>AT.set(id,Date.now()));
 const EMPTYDAY=()=>({entries:[],plan:[],water:0}),isDay=id=>id.startsWith('d-');
 /** O documento como esta aba o tem; dia sem nada vale como dia vazio (é o que diz que a pessoa apagou o que havia nele). */
 const have=id=>body(id)??(isDay(id)?EMPTYDAY():null);
@@ -103,6 +105,12 @@ function tabKeys(){const out=[];
 const dropKeys=ks=>ks.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});
 /** Apaga do aparelho tudo o que é do Manga e guarda dado: a cópia inteira e a fila de cada aba. Só chaves do Manga. */
 const wipeLocal=()=>dropKeys([LS,...tabKeys().map(([k])=>k)]);
+/** O que espera envio no aparelho agora, com a hora: o retrato do que o aviso de saída vai dizer que se perde (LEO-17). */
+const retrato=()=>({de:Date.now(),docs:retratoDaSaida(lsCopy(),tabKeys(),USER,Date.now())});
+/** Fim da saída pelo botão: sai do aparelho o que a conta já tem e o que a pessoa aceitou perder; o que veio depois espera a conta. */
+function wipeAccepted(docs){const f=semOsAceitos(lsCopy(),tabKeys(),docs,Date.now());
+  try{if(f.copy)localStorage.setItem(LS,JSON.stringify(f.copy));else dropKeys([LS])}catch(e){dropKeys([LS])}
+  for(const [k,v] of f.items)if(v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}else dropKeys([k])} // sem espaço: fica a fila inteira, nada se perde
 function putDoc(t,b){if(t==='profile')S.profile=b;else if(t==='weights')S.weights=b?b.log:{};else if(t==='kitchen'){if(b)S.kit=b}else if(t==='shop'){if(b)S.shop=b}else if(t.startsWith('d-')){if(b)S.days[t.slice(2)]=b;else delete S.days[t.slice(2)]}}
 /** Adota as filas que outras abas deixaram no aparelho (aba fechada sem enviar, aba que ficou para trás, ou esta mesma
     aba antes de a sessão cair): soma cada documento com o da memória (adoptDoc), põe na fila desta aba, grava a chave
@@ -111,7 +119,7 @@ function putDoc(t,b){if(t==='profile')S.profile=b;else if(t==='weights')S.weight
 function adoptTabs(){if(S.example||!USER)return false;const {keep,drop}=tabCopies(tabKeys(),USER,Date.now());let changed=false;
   for(const c of keep){if(c.key!==PK||!pendReal().length)for(const id of c.pend){if(WIPED.has(id))continue;const mine=dirty.has(id)||touched.has(id)||sending===id,known=mine||BASE.has(id),cur=known?have(id):null;
       if(!known&&c.base[id])BASE.set(id,c.base[id]); // esta aba não tinha o documento: herda também de onde ele partiu
-      const m=adoptDoc(id,cur,c.docs[id],mine,c.base[id]);if(!m)continue;if(!cur||!sameDoc(m,cur)){changed=true;putDoc(id,m)}(col?dirty:touched).add(id)}
+      const m=adoptDoc(id,cur,c.docs[id],mine,c.base[id]);if(!m)continue;if(!cur||!sameDoc(m,cur)){changed=true;putDoc(id,m)}(col?dirty:touched).add(id);hora(id)}
     PEND_AT=Math.min(PEND_AT||c.at,c.at)}
   if(!keep.length&&!drop.length)return false;
   if(keep.length)(col?dirty:touched).add('avisos');
@@ -133,7 +141,7 @@ function loadLocal(uid){WHOLE=new Set();BASE.clear();WIPED.clear();OLD.clear();l
   if(r.drop){try{localStorage.removeItem(LS)}catch(e){}
     if(r.drop==='semdono'&&r.had)NOTICE='A cópia antiga deste aparelho não dizia de que conta era e foi descartada. Seus dados vêm da conta.'
     if(r.drop==='vencida')NOTICE=`Alterações que esperavam neste aparelho há mais de ${COPY_WAIT_DAYS} dias foram descartadas sem ser enviadas. Seus dados vêm da conta.`}
-  if(r.copy){Object.assign(S,r.copy);r.pend.forEach(id=>touched.add(id));WHOLE=r.wait?new Set(r.pend):'all';
+  if(r.copy){Object.assign(S,r.copy);r.pend.forEach(id=>touched.add(id));hora(...r.pend);WHOLE=r.wait?new Set(r.pend):'all';
     if(r.base)r.wiped.forEach(id=>{if(touched.has(id))WIPED.add(id)});else r.pend.forEach(id=>OLD.add(id));
     const b=r.base||{};Object.keys(b).forEach(id=>{if(touched.has(id))BASE.set(id,b[id])});
     if(!r.wait)['profile','weights','kitchen','shop',...Object.keys(S.days).map(k=>'d-'+k)].forEach(id=>{if(!touched.has(id)&&body(id))BASE.set(id,cleanDoc(id,body(id)))})}}
@@ -149,11 +157,11 @@ function dropIdleCopy(){try{const w=waitingCopy(lsCopy(),Date.now());if(w)localS
   dropKeys(tabCopies(tabKeys(),'',Date.now()).drop)} // fila de aba vencida ou torta sai; a que está no prazo já é enxuta (só o que falta enviar)
 function body(id){if(id==='avisos')return agenda();if(id==='profile')return S.profile;if(id==='weights')return {log:S.weights};if(id==='kitchen')return S.kit;if(id==='shop')return S.shop;
   const d=S.days[id.slice(2)];return d&&(d.entries.length||d.plan.length||d.water)?d:null}
-function save(...ids){if(S.example)return;if(!ids.includes('avisos'))ids.push('avisos');ids.forEach(id=>{if(col)dirty.add(id);else touched.add(id)});cacheLocal();if(col){clearTimeout(ftimer);ftimer=setTimeout(flush,500)}}
+function save(...ids){if(S.example)return;if(!ids.includes('avisos'))ids.push('avisos');ids.forEach(id=>{if(col)dirty.add(id);else touched.add(id)});hora(...ids);cacheLocal();if(col){clearTimeout(ftimer);ftimer=setTimeout(flush,500)}}
 const saveDay=k=>save('d-'+k);
 async function flush(){if(flushing||!col)return;flushing=true;const c=col;
   while(dirty.size&&col===c){const id=dirty.values().next().value;dirty.delete(id);sending=id;
-    try{if(id==='avisos')await c.doc(id).set(clone(body(id)));else await sendDoc(c,id)}
+    try{if(id==='avisos')await c.doc(id).set(clone(body(id)));else await sendDoc(c,id);if(!dirty.has(id))AT.delete(id)}
     catch(e){if(col!==c)break; // saiu da conta no meio do envio: nada desta conta volta para a fila
       dirty.add(id);if(e&&e.code==='unavailable')setTimeout(flush,5000);else toast('Não deu para salvar na conta agora. Os dados seguem neste aparelho.');break}
     finally{sending=null}}
@@ -544,18 +552,18 @@ const ACT={
  smeal:d=>{SH.meal=d.meal;drawAdd()},stab:d=>{SH.tab=d.tab;SH.pick=null;SH.ai={};drawAdd()},
  scan:()=>{openAdd();SH.tab='codigo';drawAdd()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
  buscaconta:()=>{if(USER)initRemote(USER).catch(()=>{})},
- newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async d=>{const u=USER,sure=!!d.sure,before=lsCopy();if(BUSYOUT)return;BUSYOUT=true;
+ newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async d=>{const u=USER,sure=!!d.sure,before=lsCopy();if(BUSYOUT)return;BUSYOUT=true;let ret;
    // Com alteração que ainda não chegou à conta, NESTA aba ou em outra aba do Manga, pergunta antes: saindo, a cópia
    // deste aparelho é apagada e a outra aba sai junto. "Sair mesmo assim" pergunta de novo às abas: se apareceu mais
    // coisa por enviar desde o aviso, o aviso é refeito em vez de sair.
    // Fila do Real ou do Aranda não se perde ao sair por aqui, mas a pessoa fica sabendo antes (item 17).
-   let fora=0,viz='';try{if(col&&dirty.size&&!sure)await flush();fora=await pendingInOtherTabs(before);viz=avisoDosVizinhos(await filaNosVizinhos('manga',u))}finally{BUSYOUT=false}
+   let fora=0,viz='';try{if(col&&dirty.size&&!sure)await flush();ret=retrato();fora=await pendingInOtherTabs(before);viz=avisoDosVizinhos(await filaNosVizinhos('manga',u))}finally{BUSYOUT=false}
    if(USER!==u||!started)return; // saiu por fora enquanto perguntava
    const n=pendReal().length,shown=sure?OUT:null;
-   if((n||fora||viz)&&(!shown||n>shown.n||fora>shown.fora)){OUT={n,fora};const b=$('[data-a="logout"]');if(b){b.dataset.sure='1';b.textContent='Sair mesmo assim'}
+   if((n||fora||viz)&&(!shown||n>shown.n||fora>shown.fora)){OUT={n,fora,ret};const b=$('[data-a="logout"]');if(b){b.dataset.sure='1';b.textContent='Sair mesmo assim'}
      if(!n&&!fora){toast(viz,9000);return}
      toast((shown?'Apareceu mais alteração por enviar. ':'')+(fora?(n?'Há alterações, nesta aba e em outra aba do Manga, que ainda não chegaram à conta.':'Há alterações em outra aba do Manga que ainda não chegaram à conta.')+' Saindo agora, elas se perdem, e a outra aba sai junto.':'Há alterações que ainda não chegaram à conta. Saindo agora, elas se perdem.')+(viz?' '+viz:''),viz?11000:fora?7000:0);return}
-   OUT=null;signOut()},
+   OUT=null;signOut(shown?shown.ret:ret)},
  pick:d=>{SH.pick=catalog().find(i=>i.n===d.n);SH.unit=null;drawAddBody()},unpick:()=>{SH.pick=null;drawAddBody()},
  unit:d=>{SH.unit=+d.i;SH.qty=U(SH.pick)[SH.unit][1]===1?100:1;drawAddBody()},
  qty:d=>{const g=U(SH.pick)[SH.unit][1]===1,st=g?10:.5;SH.qty=Math.max(st,r1(SH.qty+st*d.d));$('#qty').value=nf(SH.qty,2);pv()},
@@ -597,14 +605,16 @@ const ACT={
  waitdrop:()=>{if(started)return;wipeLocal();$('#lg-wait')?.remove();toast('Alterações descartadas deste aparelho.');$('#lg-e')?.focus()},
  wipe:d=>{if(!d.sure){const b=$('[data-a="wipe"]');b.dataset.sure='1';b.textContent='Toque de novo para apagar tudo';return}
    const ids=['profile','weights','kitchen','shop',...Object.keys(S.days).map(k=>'d-'+k)];S.profile=null;S.days={};S.weights={};S.kit={recipes:[],stock:[],products:[]};S.shop={items:[]};S.example=false;wipeLocal();
-   ids.forEach(i=>{WIPED.add(i);(col?dirty:touched).add(i)});cacheLocal();if(col)flush();toast('Dados apagados');go('hoje')} // sem conexão, o pedido de apagar fica na cópia e segue quando a conta responder
+   ids.forEach(i=>{WIPED.add(i);(col?dirty:touched).add(i);hora(i)});cacheLocal();if(col)flush();toast('Dados apagados');go('hoje')} // sem conexão, o pedido de apagar fica na cópia e segue quando a conta responder
 };
-document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return closeSheet();const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const f=Object.hasOwn(ACT,b.dataset.a)?ACT[b.dataset.a]:null;if(f)f(b.dataset)});
+/* Sem conta, a tela de entrada só responde ao aviso da cópia que espera: nada que registre roda sem ter onde guardar (MANGA-2). */
+const FORA=new Set(['waitask','waitkeep','waitdrop']);
+document.addEventListener('click',ev=>{const s=$('#sheet');if(ev.target===s)return closeSheet();const b=ev.target.closest('[data-a]');if(!b||b.disabled||(!started&&!FORA.has(b.dataset.a)))return;const f=Object.hasOwn(ACT,b.dataset.a)?ACT[b.dataset.a]:null;if(f)f(b.dataset)});
 document.addEventListener('input',ev=>{const t=ev.target;
   if(t.id==='q'){SH.q=t.value;drawRes()}else if(t.id==='qty'){SH.qty=num(t.value);pv()}else if(t.id==='ed-g')edPv()
   else if(t.id==='rc-q'){SH.q=t.value;drawRecRes()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
 document.addEventListener('change',async ev=>{const t=ev.target;if(t.id==='ai-file'&&t.files[0]){const A=SH;A.ai.text=$('#ai-note')?.value||'';A.ai.blob=await shrink(t.files[0]);if(A.ai.url)URL.revokeObjectURL(A.ai.url);A.ai.url=URL.createObjectURL(A.ai.blob);A.ai.err='';if(SH===A)drawAddBody()}else if(t.id&&t.id.startsWith('g-'))goalsOut()});
-document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.dataset.f;
+document.addEventListener('submit',ev=>{ev.preventDefault();const f=ev.target.dataset.f;if(!started&&f!=='login')return;
   if(f==='ean')return gotEAN($('#ean-in').value);
   if(f==='login')return doLogin();
   if(f==='quick'){const n=$('#qk-n').value.trim(),k=num($('#qk-k').value);if(!n&&!k)return toast('Informe um nome ou as calorias.');commit({name:n||'Registro rápido',por:'registro rápido',g:0,kcal:k,p:num($('#qk-p').value),c:num($('#qk-c').value),f:num($('#qk-f').value),fib:0,na:0});toast('Adicionado');drawAdd()}
@@ -637,17 +647,25 @@ async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p')
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
 /* Zera a memória: nada da conta que saiu fica na tela nem na fila de envio. */
-function reset(){col=null;dirty.clear();touched.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;OUT=null;BUSCA='';BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
+function reset(){col=null;dirty.clear();touched.clear();AT.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;OUT=null;BUSCA='';BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
   Object.assign(S,{profile:null,days:{},weights:{},kit:{recipes:[],stock:[],products:[]},shop:{items:[]},real:null,tripEdit:null,view:'hoje',date:today(),example:false,sync:'local'})}
 /* Saiu da conta.
-   - Pelo botão Sair desta aba (byButton): a cópia do aparelho é apagada. A pessoa já foi avisada se havia algo por enviar.
+   - Pelo botão Sair, desta aba ou de outra (byButton): sai do aparelho o que a conta já tem e o que a pessoa leu no aviso
+     e aceitou perder. O que outra aba guardou depois do aviso fica à espera da conta (LEO-17).
    - Por fora (outra aba, Aranda ou Real no mesmo endereço, sessão vencida): se há alteração por enviar, fica no aparelho
      só o que falta enviar (dropIdleCopy), marcado com o id da conta e a data; é enviado quando a mesma conta voltar,
      descartado se outra entrar e descartado depois de COPY_WAIT_DAYS dias. Sem nada por enviar, tudo é apagado.
    Depois da própria cópia, enxuga a do Real e a do Aranda (vizinhos.js): sai do aparelho o que a conta já tem e fica o
    que falta enviar. Não segura a tela de entrada, e só acontece com a sessão de fato encerrada. */
-function leave(byButton){if(LEAVING){sayByButton(USER);leavingUi(false)}if(!byButton&&USER&&pendIds().some(x=>x!=='avisos'))cacheLocal();reset();
-  if(byButton)wipeLocal();else dropIdleCopy();showLogin();enxugarVizinhos('manga')}
+function leave(byButton){let docs=[];
+  if(LEAVING){docs=ACCEPTED.docs;sayByButton(USER,ACCEPTED.de);leavingUi(false)}
+  else if(byButton){const m=readMark(),{antes,depois}=separaPelaHora(pendReal(),AT,m?.de??m?.t); // outra aba apertou Sair: o que esta alterou depois do aviso de lá fica (LEO-17)
+    docs=antes.map(id=>[id,textoDoDoc(id,have(id),WIPED.has(id))]);dirty.clear();touched.clear();sending=null;depois.forEach(id=>dirty.add(id));tabCache()}
+  else if(USER&&pendReal().length){cacheLocal();LEFT={at:new Map(AT),wiped:new Set(WIPED)}}
+  const left=LEFT;reset();LEFT=left;
+  if(byButton)wipeAccepted(docs);else dropIdleCopy();showLogin();enxugarVizinhos('manga')}
+let ACCEPTED={de:0,docs:[]}; // o retrato do que a pessoa aceitou perder nesta saída
+let LEFT=null; // saiu por fora: quando cada documento da fila desta aba tinha sido alterado, para o aviso 'botao' que vier atrás
 let LEAVING=false; // o botão Sair desta aba está em andamento: o SIGNED_OUT que vier é dele
 let BUSYOUT=false,OUT=null; // o botão Sair está perguntando às abas; o que o último aviso de saída mostrou ({n, fora})
 /* A marca da saída pelo botão: id da conta e hora, sem dado nenhum, gravada no aparelho assim que a sessão TERMINA, nunca
@@ -656,14 +674,14 @@ let BUSYOUT=false,OUT=null; // o botão Sair está perguntando às abas; o que o
    que recebe a saída (na hora ou ao acordar, muito depois) lê a marca: se já estava dentro quando ela foi gravada, a
    saída foi pelo botão de alguma aba do Manga e nada fica no aparelho (leftByButton, docs.js). */
 const MK='manga:saiu';let SINCE=0; // quando esta aba entrou na conta
-const byButtonMark=()=>{let m=null;try{m=JSON.parse(localStorage.getItem(MK)||'null')}catch(e){}return leftByButton(m,USER,SINCE,Date.now())};
+const readMark=()=>{try{return JSON.parse(localStorage.getItem(MK)||'null')}catch(e){return null}},byButtonMark=()=>leftByButton(readMark(),USER,SINCE,Date.now());
 /* Antes de sair, a aba do botão pergunta às outras se têm algo por enviar ('pergunta') e cada aba que está dentro responde
    com quantos documentos tem na fila ('resposta'). A espera é curta (400 ms): aba que não responde (dormindo, ou já
    fechada) é coberta pelo que ela deixou no aparelho: a fila dela (manga:pend:*) e a cópia como estava antes. */
 const BYE=(()=>{try{return new BroadcastChannel('manga:saida')}catch(e){return null}})();
 const byeSay=m=>{try{BYE?.postMessage(m)}catch(e){}};
-/** A saída pelo botão terminou: grava a marca e só então avisa as outras abas do Manga. */
-function sayByButton(uid){try{if(uid)localStorage.setItem(MK,JSON.stringify({uid,t:Date.now()}))}catch(e){}byeSay({by:'botao'})}
+/** A saída pelo botão terminou: grava a marca (`t`, a hora do fim; `de`, a do aviso que a pessoa leu) e só então avisa as outras abas do Manga. */
+function sayByButton(uid,de){const t=Date.now();try{if(uid)localStorage.setItem(MK,JSON.stringify({uid,t,de}))}catch(e){}byeSay({by:'botao',t,de})}
 let ASK=null; // { q, got: Map(aba -> quantos) } enquanto esta aba espera as respostas
 async function pendingInOtherTabs(before){const mine=pendReal(),ask=BYE?{q:`${TAB}-${Date.now()}`,got:new Map()}:null;
   if(ask){ASK=ask;byeSay({by:'pergunta',q:ask.q});await new Promise(r=>setTimeout(r,400));if(ASK===ask)ASK=null}
@@ -675,7 +693,10 @@ BYE?.addEventListener('message',ev=>{const m=ev.data;if(!m)return;
   if(m.by==='gravei'){if(started&&col&&m.uid===USER)pullSoon();return}
   if(m.by==='resposta'){if(ASK&&m.q===ASK.q&&typeof m.tab==='string')ASK.got.set(m.tab,m.n);return}
   if(m.by!=='botao'||started)return; // ainda dentro: a marca do aparelho (MK), já gravada, diz que a saída foi pelo botão
-  wipeLocal();$('#lg-wait')?.remove()}); // já saiu (e pode ter guardado a cópia à espera): apaga, e o aviso da entrada sai junto
+  // Já saiu, e pode ter guardado a cópia à espera: apaga o que estava no aviso. O que esta aba alterou depois dele fica.
+  const w=waitingCopy(lsCopy(),Date.now()),de=m.de??m.t,docs=LEFT?tabCopies(tabKeys().filter(([k])=>k===PK),'',Date.now()).keep.flatMap(c=>separaPelaHora(c.pend,LEFT.at,de).antes.map(id=>[id,textoDoDoc(id,c.docs[id])])):[];
+  if(LEFT&&w)for(const [id,t] of retratoDaSaida(w,[],w.uid,Date.now()))if(LEFT.wiped.has(id)&&separaPelaHora([id],LEFT.at,de).antes.length)docs.push([id,t]); // pedido de apagar só existe na cópia inteira
+  wipeAccepted(docs);if(!waiting())$('#lg-wait')?.remove()});
 /* Sem internet e com o acesso vencido, a biblioteca leva até meio minuto para sair. Nesse tempo a tela fica parada: o que
    a pessoa digitasse seria apagado junto, sem aviso. Se demorar, diz "Saindo…". */
 let leavingT=null;
@@ -683,12 +704,12 @@ function leavingUi(on){clearTimeout(leavingT);$('#scroll').inert=$('#nav').inert
   if(on)leavingT=setTimeout(()=>{clearTimeout(tt);t.textContent='Saindo…';t.hidden=false},300);else if(t.textContent==='Saindo…')t.hidden=true}
 /* Encerra a sessão só neste aparelho (os outros aparelhos seguem dentro). Se a saída falhar e a sessão continuar de pé,
    nada é apagado e a pessoa é avisada. */
-async function signOut(){if(LEAVING)return;let still=false;const uid=USER,alive=async()=>{try{return !!(await supabase.auth.getSession()).data?.session}catch(e){return true}};
+async function signOut(ret=retrato()){if(LEAVING)return;ACCEPTED=ret;let still=false;const uid=USER,alive=async()=>{try{return !!(await supabase.auth.getSession()).data?.session}catch(e){return true}};
   LEAVING=true;leavingUi(true);try{const {error}=await supabase.auth.signOut({scope:'local'});if(error)still=await alive()}catch(e){still=await alive()}
   if(started&&USER===uid&&(still||sessaoGuardada())){LEAVING=false;leavingUi(false);toast('Não foi possível sair agora. Nada foi apagado deste aparelho. Tente de novo.');return}
   if(started&&USER===uid)leave(true);LEAVING=false} // o normal é já ter saído, no SIGNED_OUT
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
-  if(started)return;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
+  if(started)return;LEFT=null;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
   // Sem os dados inteiros neste aparelho, a tela diz que está buscando; o dia de exemplo espera a conta dizer que é vazia (initRemote).
   if(WHOLE!=='all')BUSCA='busca';else if(semNada()){S.example=true;buildExample()}
   S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}

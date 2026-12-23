@@ -18,6 +18,7 @@
   --pro-s:#5A2B3A;--car-s:#5C3D1C;--fat-s:#26406B;--ok-s:#1F4D3A;
   --btn:#FFF3DC;--btn-ink:#17332B;--manga:#FFB81F;--fab:#FF7A3D;--hero-ink:#17332B;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important} /* sem isto, um display na regra do elemento vencia o atributo: a barra seguia na tela de entrada (MANGA-2) */
 html,body{height:100%}
 body{margin:0;background:var(--pg);color:var(--ink);font:16px/1.45 var(--ui);overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -29,7 +30,6 @@ h1,h2,h3,.j{font-family:var(--disp);letter-spacing:-.01em;text-wrap:balance}
 #app{height:100%;max-width:520px;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;position:relative;padding-top:env(safe-area-inset-top,0px)}
 #scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 16px 28px;display:flex;flex-direction:column;gap:14px}
 #scroll>*,.sh>*:not(.sh-b),.sh-b>*{flex-shrink:0}
-.hero2{background:var(--manga);color:var(--hero-ink);--mut:#5B4708;--track:rgba(23,51,43,.16);flex-direction:row;align-items:center;gap:16px}
 .ringbox{position:relative;flex:none}.ringbox div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
 .ringbox b{font:700 30px/1 var(--disp);font-variant-numeric:tabular-nums}.ringbox span{font-size:12px}
 .tile{width:22px;height:22px;border-radius:6px;flex:none;background:radial-gradient(circle at 0 100%,var(--c) 0 68%,transparent 70%),color-mix(in srgb,var(--c) 28%,var(--sf))}
@@ -37,6 +37,8 @@ nav .fab span{background:var(--fab)!important;color:#fff}
 .mut{color:var(--mut)}.sm{font-size:14px}.xs{font-size:13px}
 .row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1}
 .card{background:var(--sf);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+/* Calorias do dia: o fundo é o do cartão, então texto, frase e anel usam a cor de texto do tema (MANGA-1). */
+.card.hero2{--hero-ink:var(--ink);--track:var(--bd);align-items:center}
 .card h2{font-size:20px;font-weight:600}
 .h1{font:600 28px/1.1 var(--disp)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:99px;background:var(--btn);color:var(--btn-ink);font:600 16px var(--disp);white-space:nowrap}
@@ -94,7 +96,6 @@ nav .fab span{width:52px;height:52px;border-radius:50%;background:var(--btn);dis
 nav .fab svg{width:26px;height:26px}
 /* folha */
 #sheet{position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:5}
-#sheet[hidden]{display:none}
 .sh{background:var(--bg);width:100%;max-height:94%;border-radius:24px 24px 0 0;display:flex;flex-direction:column;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));gap:12px;overflow:hidden}
 .sh.full{height:94%}
 .sh-b{overflow-y:auto;display:flex;flex-direction:column;gap:12px;flex:1}
@@ -136,7 +137,6 @@ a.it{color:inherit;text-decoration:none}
 .pchip.done{background:var(--ok-s)}
 svg text{font-family:var(--ui);fill:var(--mut);font-size:11px}
 #toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:22px;font-size:14px;z-index:9;width:max-content;max-width:calc(100% - 32px);text-align:center}
-#toast[hidden]{display:none}
 @media (prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 /* entrada e leitor de código */
 .login{min-height:100dvh;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px 20px;max-width:420px;margin:0 auto}

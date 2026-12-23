@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ASK_MAX, COPY_WAIT_DAYS, TAB_COPY, adoptDoc, leftByButton, mergeTabs, pendingElsewhere, readCopy, sameDoc, tabCopies, tabCopy, tripSpent, waitingCopy } from './docs.js';
+import { ASK_MAX, COPY_WAIT_DAYS, TAB_COPY, adoptDoc, cleanDoc, leftByButton, mergeTabs, pendingElsewhere, readCopy, retratoDaSaida, sameDoc, semOsAceitos, separaPelaHora, tabCopies, tabCopy, textoDoDoc, tripSpent, waitingCopy } from './docs.js';
 
 const DIA = 864e5, AGORA = Date.UTC(2026, 11, 22), HOJE = 'd-2026-12-22';
 const it = (id, o = {}) => ({ id, name: `Item fictício ${id}`, qty: '', cat: 'o', done: false, src: 'manual', ...o });
@@ -98,5 +98,44 @@ test('C9: o app não grava mais documento inteiro por cima da conta, e apaga as 
   const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
   assert.match(app, /if\(id==='avisos'\)await c\.doc\(id\)\.set\(clone\(body\(id\)\)\);else await sendDoc\(c,id\)/);
   assert.match(app, /\.update\(\{data:b,[^}]*\}\)\.eq\('user_id',uid\)\.eq\('id',id\)\.eq\('updated_at',seen\)/, 'gravação só se a conta está como foi lida');
-  assert.match(app, /if\(byButton\)wipeLocal\(\);else dropIdleCopy\(\)/);
+  assert.match(app, /if\(byButton\)wipeAccepted\(docs\);else dropIdleCopy\(\)/, 'só o que foi visto no aviso (LEO-17)');
+});
+
+test('LEO-17: a saída pelo botão apaga só o que estava no aviso; item, dia, peso e pedido de apagar que vieram depois ficam', () => {
+  const doc = (...x) => shop(...x), fila = (n, docs, base) => [TAB_COPY + n, { uid: 'u-a', at: AGORA, pend: Object.keys(docs), docs, ...(base ? { base } : {}) }];
+  const copia = (o) => ({ uid: 'u-a', pend: [], days: {}, weights: {}, kit: {}, shop: doc(it('conta')), ...o });
+  // O aviso mostrou a lista com o item "visto". Durante a saída, a outra aba incluiu "novo" e um peso.
+  const antes = copia({ pend: ['shop', 'avisos'], shop: doc(it('visto')) }), visto = retratoDaSaida(antes, [fila('b', { shop: doc(it('visto')) }, { shop: doc() })], 'u-a', AGORA);
+  assert.equal(new Set(visto.map(String)).size, 1, 'o mesmo documento na cópia inteira e na fila da aba tem o mesmo texto');
+  const limpo = semOsAceitos(antes, [fila('b', { shop: doc(it('visto')) })], visto, AGORA); assert.deepEqual(limpo, { copy: null, items: [[`${TAB_COPY}b`, null]] }, 'nada mudou: some tudo');
+  const depois = copia({ pend: ['shop', 'weights'], shop: doc(it('visto')), weights: { '2026-12-22': 70 }, base: { shop: doc(), weights: { log: {} } } });
+  const r = semOsAceitos(depois, [fila('b', { shop: doc(it('visto'), it('novo')), [HOJE]: { entries: [], plan: [], water: 250 } }), fila('c', { shop: doc(it('visto')), weights: { log: { '2026-12-22': 70 } } }, { shop: doc(), weights: { log: {} } })], visto, AGORA);
+  assert.deepEqual([r.copy.pend, r.copy.weights, r.copy.shop, Object.keys(r.copy.base), r.copy.wait], [['weights'], { '2026-12-22': 70 }, undefined, ['weights'], 1], 'da cópia sai a lista vista e fica o peso novo');
+  assert.deepEqual(r.items.map(([k, v]) => [k, v.pend, Object.keys(v.base)]), [[`${TAB_COPY}c`, ['weights'], ['weights']]], 'fila com lista e dia novos fica como está; a da outra aba perde só a lista vista');
+  // Pedido de apagar feito durante a saída: não é a mesma coisa que o documento que o aviso mostrou.
+  const apaga = copia({ pend: ['shop'], shop: doc(it('visto')), base: {}, wiped: ['shop'] }); assert.deepEqual(semOsAceitos(apaga, [], visto, AGORA).copy.wiped, ['shop']);
+  assert.equal(semOsAceitos(apaga, [], retratoDaSaida(apaga, [], 'u-a', AGORA), AGORA).copy, null);
+  // Sem nada no aviso, tudo o que aparecer depois fica; de outra conta não entra no retrato; torta e vencida saem.
+  assert.deepEqual(retratoDaSaida(antes, [], 'u-b', AGORA), []); assert.deepEqual(retratoDaSaida(null, null, '', AGORA), []);
+  assert.deepEqual(semOsAceitos(depois, [[`${TAB_COPY}x`, 'torta']], [], AGORA).items, [[`${TAB_COPY}x`, null]]); assert.deepEqual(semOsAceitos(depois, [], [], AGORA).copy.pend, ['shop', 'weights']);
+  assert.equal(textoDoDoc(HOJE, null), textoDoDoc(HOJE, { entries: [], plan: [], water: 0 }), 'dia vazio é o mesmo na memória e na cópia'); assert.ok(cleanDoc('shop', doc()));
+});
+test('LEO-17: a aba que sai porque outra apertou Sair separa a própria fila pela hora do aviso; sem hora, fica', () => {
+  const at = new Map([['shop', 100], ['weights', 201], ['profile', 200]]);
+  assert.deepEqual(separaPelaHora(['shop', 'weights', 'profile', HOJE], at, 200), { antes: ['shop', 'profile'], depois: ['weights', HOJE] });
+  assert.deepEqual(separaPelaHora(['shop'], at, undefined), { antes: [], depois: ['shop'] }); assert.deepEqual(separaPelaHora([], null, 1), { antes: [], depois: [] });
+});
+
+const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+test('MANGA-1: calorias do dia legíveis nos dois temas: fundo do cartão, texto e anel com a cor de texto do tema (4,5:1 ou mais)', () => {
+  const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); }, cores = (n) => [...css.matchAll(new RegExp(`--${n}:(#[0-9A-F]{6});`, 'g'))].map((m) => m[1]);
+  const [sf, ink, mut] = ['sf', 'ink', 'mut'].map(cores); assert.deepEqual([sf.length, ink.length, mut.length], [3, 3, 3], 'claro, escuro do aparelho e escuro escolhido');
+  sf.forEach((f, i) => { assert.ok(cr(f, ink[i]) >= 4.5, `texto ${ink[i]} sobre ${f}`); assert.ok(cr(f, mut[i]) >= 4.5, `apoio ${mut[i]} sobre ${f}`); });
+  assert.match(css, /\.card\.hero2\{--hero-ink:var\(--ink\);/); assert.doesNotMatch(css, /hero2\{[^}]*(?:background|[;{]color):/, 'o cartão não troca o fundo nem a cor sozinho');
+});
+test('MANGA-2: o que está escondido fica escondido, e sem conta a tela de entrada não registra nada', () => {
+  assert.match(css, /^\[hidden\]\{display:none!important\}/m);
+  const app = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /const FORA=new Set\(\['waitask','waitkeep','waitdrop'\]\);/); assert.match(app, /\(!started&&!FORA\.has\(b\.dataset\.a\)\)/); assert.match(app, /if\(!started&&f!=='login'\)return/);
 });
