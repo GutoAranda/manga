@@ -657,15 +657,18 @@ function reset(){col=null;dirty.clear();touched.clear();AT.clear();clearTimeout(
      descartado se outra entrar e descartado depois de COPY_WAIT_DAYS dias. Sem nada por enviar, tudo é apagado.
    Depois da própria cópia, enxuga a do Real e a do Aranda (vizinhos.js): sai do aparelho o que a conta já tem e fica o
    que falta enviar. Não segura a tela de entrada, e só acontece com a sessão de fato encerrada. */
-function leave(byButton){let docs=[];
-  if(LEAVING){docs=ACCEPTED.docs;sayByButton(USER,ACCEPTED.de);leavingUi(false)}
+function leave(byButton){let docs=[],say=null;
+  if(LEAVING){docs=ACCEPTED.docs;markByButton(USER,ACCEPTED.de);say={by:'botao',uid:USER,t:Date.now(),de:ACCEPTED.de,docs};leavingUi(false)}
   else if(byButton){const m=readMark(),{antes,depois}=separaPelaHora(pendReal(),AT,m?.de??m?.t); // outra aba apertou Sair: o que esta alterou depois do aviso de lá fica (LEO-17)
-    docs=antes.map(id=>[id,textoDoDoc(id,have(id),WIPED.has(id))]);dirty.clear();touched.clear();sending=null;depois.forEach(id=>dirty.add(id));tabCache()}
+    docs=[...antes.map(id=>[id,textoDoDoc(id,have(id),WIPED.has(id))]),...(HEARD?.uid===USER?HEARD.docs:[])];dirty.clear();touched.clear();sending=null;depois.forEach(id=>dirty.add(id));tabCache()}
   else if(USER&&pendReal().length){cacheLocal();LEFT={at:new Map(AT),wiped:new Set(WIPED)}}
-  const left=LEFT;reset();LEFT=left;
-  if(byButton)wipeAccepted(docs);else dropIdleCopy();showLogin();enxugarVizinhos('manga')}
+  const left=LEFT;reset();LEFT=left;HEARD=null;
+  if(byButton)wipeAccepted(docs);else dropIdleCopy();
+  if(say)byeSay(say); // só depois de apagar: outra aba que tenha lido a cópia antes e regravado agora limpa também
+  showLogin();enxugarVizinhos('manga')}
 let ACCEPTED={de:0,docs:[]}; // o retrato do que a pessoa aceitou perder nesta saída
 let LEFT=null; // saiu por fora: quando cada documento da fila desta aba tinha sido alterado, para o aviso 'botao' que vier atrás
+let HEARD=null; // o aviso 'botao' que chegou com esta aba ainda dentro da conta: vale para a saída que vem logo atrás
 let LEAVING=false; // o botão Sair desta aba está em andamento: o SIGNED_OUT que vier é dele
 let BUSYOUT=false,OUT=null; // o botão Sair está perguntando às abas; o que o último aviso de saída mostrou ({n, fora})
 /* A marca da saída pelo botão: id da conta e hora, sem dado nenhum, gravada no aparelho assim que a sessão TERMINA, nunca
@@ -680,8 +683,8 @@ const readMark=()=>{try{return JSON.parse(localStorage.getItem(MK)||'null')}catc
    fechada) é coberta pelo que ela deixou no aparelho: a fila dela (manga:pend:*) e a cópia como estava antes. */
 const BYE=(()=>{try{return new BroadcastChannel('manga:saida')}catch(e){return null}})();
 const byeSay=m=>{try{BYE?.postMessage(m)}catch(e){}};
-/** A saída pelo botão terminou: grava a marca (`t`, a hora do fim; `de`, a do aviso que a pessoa leu) e só então avisa as outras abas do Manga. */
-function sayByButton(uid,de){const t=Date.now();try{if(uid)localStorage.setItem(MK,JSON.stringify({uid,t,de}))}catch(e){}byeSay({by:'botao',t,de})}
+/** A saída pelo botão terminou: grava a marca (`t`, a hora do fim; `de`, a do aviso que a pessoa leu). As outras abas do Manga são avisadas em leave, depois de a cópia ser apagada. */
+function markByButton(uid,de){try{if(uid)localStorage.setItem(MK,JSON.stringify({uid,t:Date.now(),de}))}catch(e){}}
 let ASK=null; // { q, got: Map(aba -> quantos) } enquanto esta aba espera as respostas
 async function pendingInOtherTabs(before){const mine=pendReal(),ask=BYE?{q:`${TAB}-${Date.now()}`,got:new Map()}:null;
   if(ask){ASK=ask;byeSay({by:'pergunta',q:ask.q});await new Promise(r=>setTimeout(r,400));if(ASK===ask)ASK=null}
@@ -692,11 +695,12 @@ BYE?.addEventListener('message',ev=>{const m=ev.data;if(!m)return;
   if(m.by==='pergunta'){if(started&&!S.example&&typeof m.q==='string')byeSay({by:'resposta',q:m.q,tab:TAB,n:pendReal().length});return}
   if(m.by==='gravei'){if(started&&col&&m.uid===USER)pullSoon();return}
   if(m.by==='resposta'){if(ASK&&m.q===ASK.q&&typeof m.tab==='string')ASK.got.set(m.tab,m.n);return}
-  if(m.by!=='botao'||started)return; // ainda dentro: a marca do aparelho (MK), já gravada, diz que a saída foi pelo botão
+  if(m.by!=='botao')return;const vistos=Array.isArray(m.docs)?m.docs.filter(Array.isArray):[]; // o retrato do aviso, só em memória entre abas do Manga
+  if(started){HEARD={uid:m.uid,docs:vistos};return} // ainda dentro: a marca do aparelho (MK), já gravada, diz que a saída foi pelo botão
   // Já saiu, e pode ter guardado a cópia à espera: apaga o que estava no aviso. O que esta aba alterou depois dele fica.
   const w=waitingCopy(lsCopy(),Date.now()),de=m.de??m.t,docs=LEFT?tabCopies(tabKeys().filter(([k])=>k===PK),'',Date.now()).keep.flatMap(c=>separaPelaHora(c.pend,LEFT.at,de).antes.map(id=>[id,textoDoDoc(id,c.docs[id])])):[];
   if(LEFT&&w)for(const [id,t] of retratoDaSaida(w,[],w.uid,Date.now()))if(LEFT.wiped.has(id)&&separaPelaHora([id],LEFT.at,de).antes.length)docs.push([id,t]); // pedido de apagar só existe na cópia inteira
-  wipeAccepted(docs);if(!waiting())$('#lg-wait')?.remove()});
+  wipeAccepted([...docs,...vistos]);if(!waiting())$('#lg-wait')?.remove()});
 /* Sem internet e com o acesso vencido, a biblioteca leva até meio minuto para sair. Nesse tempo a tela fica parada: o que
    a pessoa digitasse seria apagado junto, sem aviso. Se demorar, diz "Saindo…". */
 let leavingT=null;
@@ -709,7 +713,7 @@ async function signOut(ret=retrato()){if(LEAVING)return;ACCEPTED=ret;let still=f
   if(started&&USER===uid&&(still||sessaoGuardada())){LEAVING=false;leavingUi(false);toast('Não foi possível sair agora. Nada foi apagado deste aparelho. Tente de novo.');return}
   if(started&&USER===uid)leave(true);LEAVING=false} // o normal é já ter saído, no SIGNED_OUT
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
-  if(started)return;LEFT=null;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
+  if(started)return;LEFT=HEARD=null;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
   // Sem os dados inteiros neste aparelho, a tela diz que está buscando; o dia de exemplo espera a conta dizer que é vazia (initRemote).
   if(WHOLE!=='all')BUSCA='busca';else if(semNada()){S.example=true;buildExample()}
   S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
