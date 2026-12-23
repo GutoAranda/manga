@@ -2,7 +2,7 @@
 // Duas contas fictícias (A e B) no MESMO navegador, contra um Supabase de mentira, em memória (servidor-de-mentira.cjs).
 // Prova: a cópia do aparelho (manga:v1) é da conta que a gravou; sair limpa; nada de A aparece ou é gravado em B; cópia
 // sem dono (versão antiga) é descartada com aviso; saída vinda de outro app guarda o que não foi enviado para a mesma
-// conta; o Manga não toca nas chaves dos vizinhos; real_docs só é lido; o valor pago da ida fica em um item só; ida sem
+// conta; na saída, a cópia do Real perde o que a conta já tem e guarda o que falta enviar (item 17), e o resto dos vizinhos não é tocado; real_docs só é lido; o valor pago da ida fica em um item só; ida sem
 // valor não grava nada; e texto hostil vindo da conta não vira HTML. R5-07b: a cópia que espera a conta é enxuta (só o que
 // falta enviar, com dono e data), vale por 30 dias, avisa na entrada e dá para descartar. Nenhuma requisição sai para a internet.
 const { chromium } = require('playwright');
@@ -27,15 +27,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errs.push(m.text()); });
   const entrar = async (email) => { await page.waitForSelector('#lg-e'); await page.fill('#lg-e', email); await page.fill('#lg-p', 'senha-ficticia'); await page.click('form[data-f=login] button[type=submit]'); await page.waitForSelector('#nav button'); await sleep(900); };
   const ir = async (v) => { await page.evaluate((x) => { location.hash = x; }, v); await sleep(300); };
-  const sair = async () => { await ir('voce'); await page.click('[data-a=logout]'); };
+  const sair = async () => { await ir('voce'); await page.click('[data-a=logout]');
+    // A cópia do Real, plantada abaixo, tem fila: antes de sair, o aviso diz que ela fica. Só esse aviso é confirmado aqui.
+    await sleep(900); if (/^O Real ainda tem alterações para enviar\. Elas ficam/.test(await page.evaluate(() => document.querySelector('[data-a=logout][data-sure]') && document.querySelector('#toast').textContent) || '')) await page.click('[data-a=logout]'); };
   const copia = () => page.evaluate(() => JSON.parse(localStorage.getItem('manga:v1') || 'null'));
   const tela = () => page.evaluate(() => document.querySelector('#scroll').innerText.replace(/\u00a0/g, ' '));
   const shopA = () => srv.manga['u-a'].get('shop').items;
   let n = 0; const ok = (t) => console.log(`ok ${++n}. ${t}`);
 
   await page.goto(URL0);
-  // Sentinelas dos vizinhos: o Manga não pode tocar nelas em momento nenhum.
-  await page.evaluate(() => { localStorage.setItem('real:v1', '{"uid":"u-a","pend":["plan"],"sentinela":1}'); localStorage.setItem('treinos.theme', 'dark'); localStorage.setItem('real.theme', 'light'); });
+  // Sentinelas dos vizinhos: o Manga só pode tirar da cópia do Real o que a conta já tem (a renda), e só na saída.
+  await page.evaluate(() => { localStorage.setItem('real:v1', '{"uid":"u-a","pend":["plan"],"plan":{"items":[],"sentinela":1},"cfg":{"renda":"ficticia"}}'); localStorage.setItem('treinos.theme', 'dark'); localStorage.setItem('real.theme', 'light'); });
 
   await entrar('a@exemplo.test'); await ir('compras');
   let c = await copia(); assert.equal(c.uid, 'u-a'); assert.ok((await tela()).includes('Arroz fictício'));
@@ -182,8 +184,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('sem conseguir ler o Real, a lista de compras funciona igual, sem a linha da reserva');
 
   const viz = await page.evaluate(() => [localStorage.getItem('real:v1'), localStorage.getItem('treinos.theme'), localStorage.getItem('real.theme')]);
-  assert.deepEqual(viz, ['{"uid":"u-a","pend":["plan"],"sentinela":1}', 'dark', 'light']);
-  ok('as chaves dos vizinhos (real:v1, treinos.theme, real.theme) saíram intactas de todas as entradas e saídas');
+  const doReal = JSON.parse(viz[0]); assert.ok(doReal.at <= Date.now() + 40 * 864e5); delete doReal.at; // o relógio deste roteiro anda dias para a frente
+  assert.deepEqual([doReal, ...viz.slice(1)], [{ uid: 'u-a', pend: ['plan'], wait: 1, months: {}, plan: { items: [], sentinela: 1 } }, 'dark', 'light']);
+  ok('do Real saiu o que a conta já tem e ficou o que falta enviar, em todas as entradas e saídas; treinos.theme e real.theme intactos');
   assert.deepEqual(srv.semTrava, []); assert.deepEqual(srv.escritasNoReal, []); assert.deepEqual(srv.paraFora, []);
   ok('toda consulta levou o id da conta; nenhuma escrita em real_docs; nenhum pedido a outro endereço');
   assert.deepEqual(errs, []);
