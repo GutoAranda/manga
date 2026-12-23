@@ -55,7 +55,7 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   Versões antigas do Manga não conhecem o campo e o mantêm como está. Sem tabela nova nem SQL.
 - **Cópia do aparelho** (`localStorage["manga:v1"]`): leva o id da conta (`uid`) e os documentos ainda não enviados
   (`pend`). Só a mesma conta lê a cópia; de outra conta ou sem dono (versão antiga) ela é descartada. "Sair" encerra a
-  sessão só neste aparelho e apaga a cópia (avisa antes se há algo por enviar). Se a sessão for encerrada por outro app
+  sessão só neste aparelho e apaga a cópia (avisa antes se há algo por enviar; o que outra aba guardou depois do aviso fica à espera da conta). Se a sessão for encerrada por outro app
   do mesmo endereço (ou o app abrir sem sessão), a cópia só fica se houver alteração por enviar, e fica **enxuta**: só os
   documentos por enviar, o id da conta e a data em que a espera começou (`wait`, `at`). Perfil, peso, alimentação,
   cozinha e compras que a conta já tem saem do aparelho. A espera vale por 30 dias (`COPY_WAIT_DAYS` em
