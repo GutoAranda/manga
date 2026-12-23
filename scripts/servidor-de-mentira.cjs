@@ -11,6 +11,8 @@ function criar() {
   const srv = {
     manga: { 'u-a': new Map(), 'u-b': new Map() }, // manga_docs de cada conta: id -> data
     real: { 'u-a': new Map(), 'u-b': new Map() }, // real_docs de cada conta (o Manga só lê)
+    corpo: { 'u-a': { measurements: new Map(), day_extras: new Map() }, 'u-b': { measurements: new Map(), day_extras: new Map() } }, // medidas do corpo, as mesmas do Aranda: data -> linha
+    fotos: { 'u-a': new Map(), 'u-b': new Map() }, // fotos do corpo: nome -> arquivo
     semRede: false, // gravação em manga_docs falha como rede caída
     realFora: false, // a leitura de real_docs falha (tabela ausente)
     semTrava: [], // consultas que chegaram sem user_id = dono da sessão
@@ -37,6 +39,22 @@ function criar() {
       if (eq('user_id') !== uid) srv.semTrava.push(`GET real_docs ${url.search}`);
       const rows = [...srv.real[uid].entries()].filter(([k]) => !id || k === id).map(([k, data]) => ({ id: k, data }));
       return (req.headers().accept || '').includes('vnd.pgrst.object') ? (rows.length === 1 ? json(200, rows[0]) : json(406, { code: 'PGRST116', message: 'sem linha' })) : json(200, rows);
+    }
+    const tab = /^\/rest\/v1\/(measurements|day_extras|user_settings)$/.exec(url.pathname)?.[1];
+    if (tab) { // como o banco: cada conta só enxerga as próprias linhas
+      const um = (req.headers().accept || '').includes('vnd.pgrst.object'), linhas = tab === 'user_settings' ? [] : srv.corpo[uid][tab], date = eq('date');
+      if (req.method() === 'GET') { const l = [...linhas.values()].filter((x) => !date || x.date === date).sort((a, b) => (a.date < b.date ? -1 : 1)); return um ? (l.length === 1 ? json(200, l[0]) : json(406, { code: 'PGRST116', message: 'sem linha', details: 'The result contains 0 rows' })) : json(200, l); }
+      if (srv.semRede) return route.abort('internetdisconnected');
+      if (req.method() === 'POST') { const b = req.postDataJSON(); if (b.user_id !== uid) { srv.semTrava.push(`POST ${tab} com user_id ${b.user_id}`); return json(403, { message: 'sem acesso' }); } linhas.set(b.date, { ...linhas.get(b.date), ...b }); srv.gravacoes.push(`${uid}:${tab}:${b.date}`); return json(201, []); }
+      if (req.method() === 'DELETE') { linhas.delete(date); srv.gravacoes.push(`${uid}:-${tab}:${date}`); return json(200, []); }
+    }
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      if (srv.semRede) return route.abort('internetdisconnected');
+      const f = srv.fotos[uid], nome = decodeURIComponent(url.pathname.split('/').pop());
+      if (url.pathname.includes('/object/list/')) return json(200, [...f.keys()].map((name) => ({ name, id: name })));
+      if (req.method() === 'POST' || req.method() === 'PUT') { f.set(nome, req.postDataBuffer()); return json(200, { Key: nome, Id: nome }); }
+      if (req.method() === 'DELETE') { (req.postDataJSON()?.prefixes || []).forEach((p) => f.delete(p.split('/').pop())); return json(200, []); }
+      return f.has(nome) ? route.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(f.get(nome)) }) : json(404, { message: 'x' });
     }
     if (url.pathname !== '/rest/v1/manga_docs') { srv.paraFora.push(`${req.method()} ${url.href}`); return route.abort(); }
     const table = srv.manga[uid];

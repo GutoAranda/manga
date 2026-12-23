@@ -1,6 +1,8 @@
 // Regras de dados do Manga que não dependem da tela: o formato de cada documento, a cópia guardada no aparelho,
 // a ida ao mercado (valor pago) e a leitura do que o Real reservou. Tudo função pura, com teste em docs.test.js.
 
+import { cleanBodyList } from './corpo-copia.js';
+
 export const MAX_MONEY = 9999999.99;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isDate = (s) => typeof s === 'string' && DATE.test(s);
@@ -17,14 +19,13 @@ export const validSpent = (v) => typeof v === 'number' && Number.isFinite(v) && 
    Tudo que vem de fora (a conta e a cópia do aparelho) passa por aqui antes de chegar à tela: número vira número,
    texto é cortado, identificador perde o que não é de identificador, campo desconhecido não entra. Nada é recusado
    por inteiro: o que dá para aproveitar fica. */
-const MEALS = ['cafe', 'almoco', 'lanche', 'jantar'];
 const CATS = ['h', 'a', 'l', 'm', 'p', 'b', 'c', 'o'];
 const NUT = ['kcal', 'p', 'c', 'f', 'fib', 'na'];
 const nutv = (e, o = {}) => { NUT.forEach((k) => { o[k] = numv(e[k], 0, 1e6); }); return o; };
 
 function entry(e, i) {
   if (!obj(e)) return null;
-  const o = nutv(e, { id: idv(e.id) || 'e' + i, meal: MEALS.includes(e.meal) ? e.meal : '', name: str(e.name, 120), g: numv(e.g, 0, 1e5), por: str(e.por, 80) });
+  const o = nutv(e, { id: idv(e.id) || 'e' + i, meal: idv(e.meal), name: str(e.name, 120), g: numv(e.g, 0, 1e5), por: str(e.por, 80) });
   if (e.rid != null) { o.rid = idv(e.rid); if (e.pn != null) o.pn = numv(e.pn, 0, 1000); }
   if (typeof e.fn === 'string') o.fn = str(e.fn, 120);
   if (e.taco != null) o.taco = Math.round(numv(e.taco, 0, 1e5));
@@ -34,7 +35,8 @@ function entry(e, i) {
 }
 const list = (v, f) => arr(v).map(f).filter(Boolean);
 
-export function cleanDay(b) { b = obj(b) ? b : {}; return { entries: list(b.entries, entry), plan: list(b.plan, entry), water: numv(b.water, 0, 20000) }; }
+/** Um dia. `pm` (opcional) diz de qual plano a semana-modelo já foi copiada para ele: sem isso, os itens do plano entrariam de novo. */
+export function cleanDay(b) { b = obj(b) ? b : {}; const o = { entries: list(b.entries, entry), plan: list(b.plan, entry), water: numv(b.water, 0, 20000) }, pm = idv(b.pm); if (pm) o.pm = pm; return o; }
 
 export function cleanProfile(b) {
   if (!obj(b)) return null;
@@ -43,6 +45,7 @@ export function cleanProfile(b) {
   [['age', 0, 130], ['h', 0, 260], ['w', 0, 400], ['act', 1, 2.5], ['goal', -2000, 2000]].forEach(([k, lo, hi]) => { if (b[k] != null) o[k] = numv(b[k], lo, hi); });
   if (b.tdee != null) o.tdee = numv(b.tdee, 0, 20000) || null;
   if (obj(b.t) && numv(b.t.kcal) > 0) o.t = { kcal: numv(b.t.kcal, 1, 20000), p: numv(b.t.p, 0, 2000), c: numv(b.t.c, 0, 5000), f: numv(b.t.f, 0, 2000), fib: numv(b.t.fib, 0, 500), water: numv(b.t.water, 0, 20000), base: numv(b.t.base, 0, 20000), floored: !!b.t.floored };
+  if (typeof b.manual === 'boolean') o.manual = b.manual; // metas definidas à mão: valem no lugar do cálculo
   return o;
 }
 
@@ -51,6 +54,28 @@ export function cleanWeights(b) {
   for (const k of Object.keys(log)) { const v = numv(log[k], 0, 1000); if (isDate(k) && v > 0) o[k] = v; }
   return o;
 }
+
+/* Refeições da pessoa (quantas e com os nomes que quiser). O app para em 12; a soma de dois aparelhos pode passar disso. */
+const MEAL_NAME = 40; // a tela corta antes disso
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+function mealRow(m) {
+  if (!obj(m) || !idv(m.id) || !str(m.name, MEAL_NAME).trim()) return null;
+  return { id: idv(m.id), name: str(m.name, MEAL_NAME), time: HM.test(m.time) ? m.time : '', ...(typeof m.short === 'string' && m.short ? { short: str(m.short, MEAL_NAME) } : {}) };
+}
+/* Plano: início, duração em semanas, semana-modelo por dia da semana (`sem`, 0 a 6) e "já cozinhei" (`cooked`). Os itens do
+   modelo não têm id: cada dia dá o seu (isModel). Plano só com a data de início (versão anterior) também vale. */
+function planRow(p) {
+  if (!obj(p)) return null;
+  const o = {}, id = idv(p.id);
+  if (id) o.id = id;
+  if (isDate(p.start) && !Number.isNaN(Date.parse(p.start))) o.start = p.start;
+  if (p.weeks != null) o.weeks = Math.round(numv(p.weeks, 1, 52)) || 8;
+  if (obj(p.sem)) { o.sem = {}; for (let d = 0; d < 7; d++) { const l = list(p.sem[d], entry).map(({ id: _, ...e }) => e); if (l.length) o.sem[d] = l; } }
+  if (p.cooked != null) o.cooked = !!p.cooked;
+  return Object.keys(o).length ? o : null;
+}
+/** O item de um dia veio da semana-modelo do plano? O id é feito da data e da posição, igual em todo aparelho. */
+export const isModel = (id) => typeof id === 'string' && /^t\d{8}-\d+$/.test(id);
 
 const days = (v) => [...new Set(arr(v).map((x) => Math.round(numv(x, -1, 7))).filter((x) => x >= 0 && x <= 6))];
 export function cleanKit(b) {
@@ -64,9 +89,15 @@ export function cleanKit(b) {
     const rt = {}, cook = days(b.rt.cook), shop = days(b.rt.shop);
     if (cook.length) rt.cook = cook;
     if (shop.length) rt.shop = shop;
+    if ([7, 14, 28].includes(Number(b.rt.buy))) rt.buy = Number(b.rt.buy); // período que uma ida ao mercado cobre, em dias
     if (obj(b.rt.av)) { rt.av = {}; for (const k of Object.keys(b.rt.av)) if (/^[a-z]{1,12}$/.test(k)) rt.av[k] = !!b.rt.av[k]; }
     o.rt = rt;
   }
+  const meals = list(b.meals, mealRow), plano = planRow(b.plano), fdel = [...new Set(arr(b.fdel).filter((x) => Number.isSafeInteger(x) && x > 0))];
+  if (meals.length) o.meals = meals;
+  if (plano) o.plano = plano;
+  if (fdel.length) o.fdel = fdel; // fotos do corpo excluídas: não voltam de outro aparelho
+  if (b.corpo) o.corpo = 1; // os pesos antigos já subiram para o registro que o Aranda também usa
   return o;
 }
 
@@ -103,7 +134,7 @@ export function readCopy(raw, uid, now = Date.now()) {
   if (!uid || o.uid !== uid) return { drop: 'outra' };
   if (o.wait && !waitingCopy(o, now)) return { drop: 'vencida' };
   const ds = {}; for (const k of Object.keys(obj(o.days) ? o.days : {})) if (isDate(k)) ds[k] = cleanDay(o.days[k]);
-  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId), wait: !!o.wait, ...(obj(o.base) ? { base: cleanBase(o.base), wiped: arr(o.wiped).filter(docId) } : {}) };
+  return { copy: { profile: cleanProfile(o.profile), days: ds, weights: cleanWeights({ log: o.weights }), kit: cleanKit(o.kit), shop: cleanShop(o.shop) }, pend: arr(o.pend).filter(docId), wait: !!o.wait, ...(Array.isArray(o.corpo) ? { corpo: cleanBodyList(o.corpo) } : {}), ...(obj(o.base) ? { base: cleanBase(o.base), wiped: arr(o.wiped).filter(docId) } : {}) };
 }
 
 /**
@@ -113,6 +144,7 @@ export function readCopy(raw, uid, now = Date.now()) {
  * registrava 1 peso e sobrava 1 de 11 (R5-07d, achado do Léo). Aqui nada da conta sai: o que é novo entra, e no que os
  * dois têm (mesmo dia de peso, mesmo id de item) vale o do aparelho, que é o mais recente.
  * - weights: os dias dos dois; shop, kitchen e dia: listas juntadas por id; água do dia: a do aparelho, se houver;
+ * - kitchen: também as refeições (por id), a rotina (campo a campo) e as fotos excluídas (a soma das duas listas);
  * - profile: os campos da conta, com os do aparelho por cima (quem só saiu do dia de exemplo não apaga as metas).
  * `local` vazio devolve `remote` (nunca apaga a conta por engano); `remote` vazio devolve `local`. Não altera nenhum dos dois.
  */
@@ -122,11 +154,27 @@ export function mergeLate(id, remote, local) {
   const byId = (a, b) => { const m = new Map(); let n = 0; for (const x of [...arr(a), ...arr(b)]) if (obj(x)) m.set(typeof x.id === 'string' && x.id ? x.id : `sem-id-${n++}`, x); return [...m.values()]; };
   if (id === 'weights') return { log: { ...(obj(remote.log) ? remote.log : {}), ...(obj(local.log) ? local.log : {}) } };
   if (id === 'shop') return { ...remote, ...local, items: byId(remote.items, local.items) };
-  if (id === 'kitchen') return { ...remote, ...local, recipes: byId(remote.recipes, local.recipes), stock: byId(remote.stock, local.stock), products: byId(remote.products, local.products) };
+  if (id === 'kitchen') return { ...remote, ...local, recipes: byId(remote.recipes, local.recipes), stock: byId(remote.stock, local.stock), products: byId(remote.products, local.products), ...(remote.meals || local.meals ? { meals: byId(remote.meals, local.meals) } : {}), ...(remote.rt || local.rt ? { rt: { ...remote.rt, ...local.rt } } : {}), ...bothDel(remote, local) };
   if (id === 'profile') return { ...remote, ...local };
   if (typeof id === 'string' && id.startsWith('d-')) return { ...remote, ...local, entries: byId(remote.entries, local.entries), plan: byId(remote.plan, local.plan), water: local.water || remote.water || 0 };
   return local;
 }
+/** Fotos excluídas em qualquer um dos lados: exclusão nunca se desfaz na soma. */
+const bothDel = (a, b) => { const l = [...new Set([...arr(a.fdel), ...arr(b.fdel)])]; return l.length ? { fdel: l } : {}; };
+/**
+ * Pendência de uma cópia antiga, gravada por versão que não conhecia os campos novos e não guardava a base. Vale o
+ * documento do aparelho (`local`), como antes, mas o campo que ele NÃO TEM e a conta tem fica: a versão antiga não o
+ * apagou, só não sabia dele. Não altera nenhum dos dois.
+ */
+export function keepNew(id, remote, local) {
+  const r = cleanDoc(id, remote), l = cleanDoc(id, local);
+  if (!r || !l) return l ?? r;
+  if (id === 'kitchen') return { ...only(r, ['meals', 'plano', 'corpo']), ...l, ...(r.rt || l.rt ? { rt: { ...only(r.rt, ['buy']), ...l.rt } } : {}), ...bothDel(r, l) };
+  if (id === 'profile') return 'manual' in l || !sameDoc(r.t, l.t) ? l : { ...only(r, ['manual']), ...l };
+  if (id.startsWith('d-')) return { ...only(r, ['pm']), ...l };
+  return l;
+}
+const only = (o, ks) => Object.fromEntries(ks.filter((k) => obj(o) && k in o).map((k) => [k, o[k]]));
 
 /** Por quantos dias a cópia com alteração por enviar espera, no aparelho, a mesma conta voltar. */
 export const COPY_WAIT_DAYS = 30; // suposição: aguardando decisão do dono
@@ -243,6 +291,15 @@ function merge3(base, a, b) {
 const byField = (o) => new Map(Object.entries(obj(o) ? o : {}));
 /** Lista como Map por id; id repetido na mesma lista ganha a posição, para nenhum item engolir outro. */
 const byItem = (v) => { const m = new Map(); for (const x of arr(v)) { let k = x.id; for (let n = 2; m.has(k); n++) k = `${x.id} ${n}`; m.set(k, x); } return m; };
+/* O dia que os dois lados copiaram do MESMO plano (`pm` igual) partiu dos mesmos itens, com os mesmos ids. O item que só um
+   lado ainda tem foi comido ou tirado no outro: entra na base, para não voltar. */
+const planBase = (o, x, y) => (x.pm && x.pm === y.pm && o?.pm !== x.pm ? [...arr(o?.plan), ...byItem([...y.plan, ...x.plan].filter((e) => isModel(e.id))).values()] : o?.plan);
+/* Plano trocado (ou apagado) num lado vale sobre um simples "já cozinhei" do outro. Trocado nos dois: vale o de `a`. */
+function mergePlan(o, a, b) {
+  const novo = (p) => !!o && p?.id !== o.id;
+  if (o && novo(a) !== novo(b)) return novo(a) ? a : b;
+  return a && b && a.id === b.id ? Object.fromEntries(merge3(byField(o), byField(a), byField(b))) : a ?? b;
+}
 /**
  * Duas abas mexeram no MESMO documento a partir de `base` (como a conta estava antes). Devolve o documento com o que as
  * duas fizeram: item novo de qualquer lado entra, item alterado fica alterado, item apagado de um lado e não mexido no
@@ -254,11 +311,19 @@ export function mergeTabs(id, base, a, b) {
   const [o, x, y] = [base, a, b].map((d) => cleanDoc(id, d));
   if (!x || !y) return x ?? y;
   if (id === 'weights') return { log: Object.fromEntries(merge3(byField(o?.log), byField(x.log), byField(y.log))) };
-  const lists = id === 'shop' ? ['items'] : id === 'kitchen' ? ['recipes', 'stock', 'products'] : id === 'profile' ? [] : ['entries', 'plan'];
-  const rest = (d) => { const m = byField(d); lists.forEach((k) => m.delete(k)); return m; };
+  const lists = id === 'shop' ? ['items'] : id === 'kitchen' ? ['recipes', 'stock', 'products', ...(x.meals || y.meals ? ['meals'] : [])] : id === 'profile' ? [] : ['entries', 'plan'];
+  // Campos juntados à parte: a rotina, campo a campo; o plano, inteiro; as fotos excluídas, somadas; e as metas com a marca de "à mão", que só valem juntas.
+  const apart = id === 'kitchen' ? ['rt', 'plano', 'fdel'] : id === 'profile' ? ['t', 'manual'] : [];
+  const rest = (d) => { const m = byField(d); [...lists, ...apart].forEach((k) => m.delete(k)); if (id === 'profile' && d && (d.t || 'manual' in d)) m.set('metas', only(d, ['t', 'manual'])); return m; };
   const was = rest(o); if (!o && 'water' in x) was.set('water', 0); // sem base, água zerada é "não mexi", não "apaguei"
   const out = Object.fromEntries(merge3(was, rest(x), rest(y)));
-  for (const k of lists) out[k] = [...merge3(byItem(o?.[k]), byItem(x[k]), byItem(y[k])).values()];
+  if (out.metas) { Object.assign(out, out.metas); delete out.metas; }
+  for (const k of lists) out[k] = [...merge3(byItem(k === 'plan' ? planBase(o, x, y) : o?.[k]), byItem(x[k]), byItem(y[k])).values()];
+  if (id === 'kitchen') {
+    if (x.rt || y.rt) out.rt = Object.fromEntries(merge3(byField(o?.rt), byField(x.rt), byField(y.rt)));
+    const p = mergePlan(o?.plano, x.plano, y.plano); if (p) out.plano = p;
+    Object.assign(out, bothDel(x, y));
+  }
   if (id === 'shop') { // o valor pago da ida fica em UM item só: dois itens com valor na mesma data somariam em dobro no Real
     const paid = new Map(); // data -> id do item que fica com o valor (o de `a`, quando ele tem)
     for (const i of [...x.items, ...out.items]) if ('spent' in i && !paid.has(i.when) && out.items.some((j) => j.id === i.id && 'spent' in j)) paid.set(i.when, i.id);

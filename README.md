@@ -73,6 +73,13 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   "Sair" pergunta às outras abas e avisa se alguma deve algo; `manga:saiu` guarda só o id da conta e a hora da saída.
   Limites: o mesmo item alterado nas duas abas ao mesmo tempo fica com uma das versões; água somada nas duas no mesmo
   segundo também. "Apagar todos os meus dados" feito sem conexão pode se perder se outra aba gravar antes de a rede voltar.
+- **Plano, refeições, metas à mão e Corpo** (PUB-5): os campos passam pelo conferente (`docs.js`) e são somados entre
+  aparelhos: refeições por id, rotina campo a campo, fotos excluídas sempre somadas, plano inteiro (trocado em um lado,
+  vale sobre o "já cozinhei" do outro) e metas junto com a marca de "à mão". `pm` no dia diz de qual plano ele já foi
+  copiado. **Campo novo em qualquer documento precisa entrar em `docs.js`, senão é apagado ao gravar.**
+- **Medidas do corpo no aparelho** (`corpo-copia.js`): a lista fica dentro de `manga:v1` e some na saída. O que falta
+  enviar fica em `manga:corpo:fila`, com dono e data em `manga:corpo:dono`: conta no aviso de "Sair", espera a mesma
+  conta por até 30 dias e nunca vai para outra. As fotos ficam no aparelho, guardadas por conta.
 - **Conta que demora a responder** (R5-07d): quando o aparelho não tem a cópia inteira (cópia enxuta, ou primeiro
   acesso neste aparelho) e a leitura da conta ainda não chegou, peso, compras, cozinha e metas abrem vazios. O que for
   registrado nesse intervalo é **somado** ao que a conta tem quando ela responde (`mergeLate`, em `web/src/docs.js`):
@@ -92,14 +99,15 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
 - **Sair enxuga os três.** Ao sair pelo Manga, a cópia do Real e a do Aranda perdem o que a conta já tem e guardam o que
   falta enviar (`web/src/vizinhos.js`, igual nos três repositórios; regra no `INTEGRACAO.md` do Real).
 - **Conta sem responder.** Em aparelho sem os dados, as telas dizem "Buscando seus dados…"; se falhar, oferecem "Tentar
-  de novo". O dia de exemplo só abre depois que a conta responde que está vazia.
-- **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
+  de novo". Conta vazia abre vazia: não há mais dia de exemplo.
+- **Atalhos** para o Aranda e o Real: aparecem em "Ajustes" quando a pasta de cada um estiver em `web/.env`
   (`VITE_PASTA_ARANDA=/treinos/`, `VITE_PASTA_REAL=/real/`; o Manga fica em `/manga/`). Vazio, o atalho não é desenhado.
 
 Roteiros de conferência (Playwright, com Supabase de mentira e dados fictícios; nada sai para a internet). Com
 `npm run build` feito e `npx vite preview web --port 4881` rodando:
 
 ```bash
+node scripts/campos-novos.cjs           # dois aparelhos, saída e versão anterior com plano, refeições, metas e Corpo
 node scripts/troca-de-conta.cjs 4881   # duas contas no mesmo navegador, saída, cópia à espera (enxuta, prazo, aviso), `spent`, escape
 node scripts/duas-abas.cjs             # duas abas de verdade; monta e serve sozinho, não precisa da porta
 node scripts/buscando.cjs              # "Buscando seus dados…", falha e conta vazia; monta e serve sozinho
