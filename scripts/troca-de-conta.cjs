@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ir = async (v) => { await page.evaluate((x) => { location.hash = x; }, v); await sleep(300); };
   const sair = async () => { await ir('voce'); await page.click('[data-a=logout]');
     // A cópia do Real, plantada abaixo, tem fila: antes de sair, o aviso diz que ela fica. Só esse aviso é confirmado aqui.
-    await sleep(900); if (/^O Real ainda tem alterações para enviar\. Elas ficam/.test(await page.evaluate(() => document.querySelector('[data-a=logout][data-sure]') && document.querySelector('#toast').textContent) || '')) await page.click('[data-a=logout]'); };
+    await sleep(900); if (/^Sair agora\?\s*O que falta enviar do Real fica guardado neste aparelho\./.test(await page.evaluate(() => document.querySelector('[data-a=logoutgo]') && document.querySelector('#sheet').innerText) || '')) await page.click('[data-a=logoutgo]'); };
   const copia = () => page.evaluate(() => JSON.parse(localStorage.getItem('manga:v1') || 'null'));
   const tela = () => page.evaluate(() => document.querySelector('#scroll').innerText.replace(/\u00a0/g, ' '));
   const shopA = () => srv.manga['u-a'].get('shop').items;
@@ -131,9 +131,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Sair pelo botão com alteração por enviar: pergunta antes.
   srv.semRede = true; await page.fill('#shop-new', 'Pendente de B'); await page.click('form[data-f=shopadd] button[type=submit]'); await sleep(900);
   await sair(); await sleep(500);
-  assert.equal(await page.$('#lg-e'), null); assert.equal(await page.evaluate(() => document.querySelector('[data-a=logout]').textContent), 'Sair mesmo assim'); assert.ok((await copia()).pend.includes('shop'));
+  assert.equal(await page.$('#lg-e'), null); assert.equal(await page.evaluate(() => document.querySelector('[data-a=logoutgo]').textContent), 'Sair mesmo assim'); assert.match(await page.innerText('#sheet'), /^Sair sem enviar\?\s*O Manga tem alterações que ainda não foram para a conta\. Se sair agora, elas se perdem\./); assert.ok((await copia()).pend.includes('shop'));
   ok('Sair com alteração não enviada: avisa e espera a confirmação; nada é apagado');
-  await page.click('[data-a=logout]'); await page.waitForSelector('#lg-e'); assert.equal(await copia(), null); srv.semRede = false;
+  await page.click('[data-a=logoutgo]'); await page.waitForSelector('#lg-e'); assert.equal(await copia(), null); srv.semRede = false;
   ok('"Sair mesmo assim": sai e apaga a cópia');
 
   // Abrir sem sessão: cópia sem pendência some; com pendência, espera a mesma conta.

@@ -35,7 +35,7 @@ const FALHAS = [];
     const naTela = (p) => p.evaluate(() => document.querySelector('#scroll').innerText);
     const foco = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     const chaves = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k === 'manga:v1' || k.startsWith('manga:pend:')));
-    const sair = async (p) => { await p.evaluate(() => { location.hash = 'voce'; }); await p.waitForSelector('[data-a=logout]'); await p.click('[data-a=logout]'); await sleep(1300); return p.evaluate(() => (document.querySelector('#lg-e') ? 'SAIU' : document.querySelector('#toast')?.innerText || null)); };
+    const sair = async (p) => { await p.evaluate(() => { location.hash = 'voce'; }); await p.waitForSelector('[data-a=logout]'); await p.click('[data-a=logout]'); await sleep(1300); return p.evaluate(() => (document.querySelector('#lg-e') ? 'SAIU' : document.querySelector('#sheet')?.innerText || null)); };
     const ate = async (cond, msg, ms = 9000) => { const fim = Date.now() + ms; for (;;) { if (await cond()) return; if (Date.now() > fim) assert.fail(msg()); await sleep(150); } };
     try {
       await fn({ ctx, srv, abrir, compra, itens, naTela, foco, chaves, sair, ate }); assert.deepEqual(erros, [], 'sem erro de página');
@@ -72,17 +72,17 @@ const FALHAS = [];
     });
     await cenario('6. a aba com alteração por enviar já fechou: Sair ainda avisa', async (k) => {
       const A = await k.abrir(), B = await k.abrir(); k.srv.semRede = true; await k.compra(B, 'Por enviar na aba B'); await sleep(900); await B.close();
-      const r = await k.sair(A); assert.ok(/ainda não chegaram/.test(r || ''), `resposta ao Sair: ${r}`);
+      const r = await k.sair(A); assert.ok(/ainda não foram para a conta/.test(r || ''), `resposta ao Sair: ${r}`);
     });
     await cenario('7. "Sair mesmo assim": as duas abas vão para a entrada e nada da conta fica no aparelho', async (k) => {
       const A = await k.abrir(), B = await k.abrir(); k.srv.semRede = true; await k.compra(B, 'Por enviar na aba B'); await sleep(900);
-      assert.notEqual(await k.sair(A), 'SAIU', 'avisou antes'); await A.click('[data-a=logout]'); await A.waitForSelector('#lg-e'); await B.waitForSelector('#lg-e'); await sleep(800);
+      assert.notEqual(await k.sair(A), 'SAIU', 'avisou antes'); await A.click('[data-a=logoutgo]'); await A.waitForSelector('#lg-e'); await B.waitForSelector('#lg-e'); await sleep(800);
       assert.deepEqual(await k.chaves(A), []); k.srv.semRede = false; await sleep(1500); assert.equal(k.itens().includes('Por enviar na aba B'), false);
     });
     await cenario('8. outra alteração aparece depois do aviso: "Sair mesmo assim" avisa de novo em vez de sair', async (k) => {
       const A = await k.abrir(), B = await k.abrir(); k.srv.semRede = true; await k.compra(B, 'Primeira por enviar'); await sleep(900); assert.notEqual(await k.sair(A), 'SAIU');
       await B.evaluate(() => { location.hash = 'hoje'; }); await B.waitForSelector('[data-a=water]'); await B.click('[data-a=water]:not([disabled])'); await sleep(900);
-      await A.click('[data-a=logout]'); await sleep(1300); assert.equal(await A.locator('#lg-e').count(), 0, 'não saiu'); assert.ok(/Apareceu mais/.test(await A.evaluate(() => document.querySelector('#toast').innerText)));
+      await A.click('[data-a=logoutgo]'); await sleep(1300); assert.equal(await A.locator('#lg-e').count(), 0, 'não saiu'); assert.ok(/Apareceu mais/.test(await A.evaluate(() => document.querySelector('#sheet').innerText)));
     });
     await cenario('9. sem rede desde a abertura: um item em cada aba; a rede volta com as duas abertas', async (k) => {
       let fora = false; await k.ctx.route('**/rest/v1/**', (r) => (fora ? r.abort('internetdisconnected') : r.fallback()));

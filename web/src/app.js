@@ -4,7 +4,8 @@ import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
 import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, waitingCopy, waitUntil, COPY_WAIT_DAYS, TAB_COPY, tabCopy, tabCopies, adoptDoc, mergeTabs, cleanDoc, sameDoc, leftByButton, textoDoDoc, retratoDaSaida, semOsAceitos, separaPelaHora, pendingElsewhere, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
-import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
+import { ligarAtalhos } from './atalho.js';
+import { ficaGuardado, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
 const PASTAS={aranda:import.meta.env.VITE_PASTA_ARANDA,real:import.meta.env.VITE_PASTA_REAL};
 /* ---------- utilidades ---------- */
@@ -465,7 +466,7 @@ let tt;function toast(m,ms){const t=$('#toast');t.textContent=m;t.hidden=false;c
 /* ---------- folhas ---------- */
 let SH=null;
 function openSheet(html,full){const s=$('#sheet');s.innerHTML=`<div class="sh ${full?'full':''}" role="dialog" aria-modal="true">${html}</div>`;s.hidden=false}
-function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';SH=null;render()}
+function closeSheet(){$('#sheet').hidden=true;$('#sheet').innerHTML='';SH=null;irAoReal?.(false);irAoReal=null;render()}
 const shHead=t=>`<div class="row between"><h2 class="j" style="font-size:22px;font-weight:600">${t}</h2><button class="ico" data-a="close" aria-label="Fechar">${IC.x}</button></div>`;
 
 /* registrar / planejar */
@@ -552,18 +553,7 @@ const ACT={
  smeal:d=>{SH.meal=d.meal;drawAdd()},stab:d=>{SH.tab=d.tab;SH.pick=null;SH.ai={};drawAdd()},
  scan:()=>{openAdd();SH.tab='codigo';drawAdd()},scanlive:async()=>{const A=SH;let e='';try{e=await scanLive()}catch(x){A.ai.err=x&&x.name==='NotAllowedError'?'A câmera não foi autorizada. Libere a câmera para este site ou digite o código.':'Não consegui abrir a câmera. Digite o código.';if(SH===A)drawAddBody();return}if(e&&SH===A)gotEAN(e)},
  buscaconta:()=>{if(USER)initRemote(USER).catch(()=>{})},
- newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:async d=>{const u=USER,sure=!!d.sure,before=lsCopy();if(BUSYOUT)return;BUSYOUT=true;let ret;
-   // Com alteração que ainda não chegou à conta, NESTA aba ou em outra aba do Manga, pergunta antes: saindo, a cópia
-   // deste aparelho é apagada e a outra aba sai junto. "Sair mesmo assim" pergunta de novo às abas: se apareceu mais
-   // coisa por enviar desde o aviso, o aviso é refeito em vez de sair.
-   // Fila do Real ou do Aranda não se perde ao sair por aqui, mas a pessoa fica sabendo antes (item 17).
-   let fora=0,viz='';try{if(col&&dirty.size&&!sure)await flush();ret=retrato();fora=await pendingInOtherTabs(before);viz=avisoDosVizinhos(await filaNosVizinhos('manga',u))}finally{BUSYOUT=false}
-   if(USER!==u||!started)return; // saiu por fora enquanto perguntava
-   const n=pendReal().length,shown=sure?OUT:null;
-   if((n||fora||viz)&&(!shown||n>shown.n||fora>shown.fora)){OUT={n,fora,ret};const b=$('[data-a="logout"]');if(b){b.dataset.sure='1';b.textContent='Sair mesmo assim'}
-     if(!n&&!fora){toast(viz,9000);return}
-     toast((shown?'Apareceu mais alteração por enviar. ':'')+(fora?(n?'Há alterações, nesta aba e em outra aba do Manga, que ainda não chegaram à conta.':'Há alterações em outra aba do Manga que ainda não chegaram à conta.')+' Saindo agora, elas se perdem, e a outra aba sai junto.':'Há alterações que ainda não chegaram à conta. Saindo agora, elas se perdem.')+(viz?' '+viz:''),viz?11000:fora?7000:0);return}
-   OUT=null;signOut(shown?shown.ret:ret)},
+ newprod:()=>{SH.ai={prod:{ean:SH.ai.ean||'',name:'',pg:100,pk:0,k:0,p:0,c:0,f:0,fb:0,na:0}};drawAddBody()},logout:()=>sair(false),logoutgo:()=>sair(true),irreal:()=>{const f=irAoReal;irAoReal=null;closeSheet();f?.(true)},
  pick:d=>{SH.pick=catalog().find(i=>i.n===d.n);SH.unit=null;drawAddBody()},unpick:()=>{SH.pick=null;drawAddBody()},
  unit:d=>{SH.unit=+d.i;SH.qty=U(SH.pick)[SH.unit][1]===1?100:1;drawAddBody()},
  qty:d=>{const g=U(SH.pick)[SH.unit][1]===1,st=g?10:.5;SH.qty=Math.max(st,r1(SH.qty+st*d.d));$('#qty').value=nf(SH.qty,2);pv()},
@@ -634,7 +624,7 @@ addEventListener('hashchange',()=>{if(!started)return;const v=hashView();if(v!==
 /* ---------- início ---------- */
 function showLogin(msg){$('#nav').hidden=true;$('#scroll').innerHTML=`<form class="login" data-f="login"><div class="brand" style="font-size:34px">${LOGO}Manga</div><p class="mut">Planeje quando, o que e quanto comer, cozinhar e comprar. Entre para continuar.</p>${band()}
   <label class="f">E-mail<input class="inp" id="lg-e" type="email" autocomplete="username" required></label><label class="f">Senha<input class="inp" id="lg-p" type="password" autocomplete="current-password" required></label>
-  ${msg?`<p class="sm" style="color:var(--pro)" role="alert">${esc(msg)}</p>`:''}<button class="btn" type="submit">Entrar</button><p class="xs mut">É a mesma conta do Aranda.</p>${waitNote()}</form>`}
+  ${msg?`<p class="sm" style="color:var(--pro)" role="alert">${esc(msg)}</p>`:''}<button class="btn" type="submit">Entrar</button><p class="xs mut">É a mesma conta do Aranda e do Real.</p>${waitNote()}</form>`}
 /* Aviso da tela de entrada: há, neste aparelho, alterações esperando a mesma conta voltar (waitingCopy). É neutro: não diz
    de quem são nem o que são, só que existem, até quando ficam e como apagar. Descartar pede confirmação e só mexe na
    chave do Manga (manga:v1). */
@@ -647,7 +637,7 @@ async function doLogin(){const email=$('#lg-e').value.trim(),password=$('#lg-p')
   if(error)showLogin(error.code==='invalid_credentials'?'E-mail ou senha incorretos.':error.status?'Não foi possível entrar. Tente de novo.':'Sem conexão com o servidor. Verifique a internet.')}
 let started=false;
 /* Zera a memória: nada da conta que saiu fica na tela nem na fila de envio. */
-function reset(){col=null;dirty.clear();touched.clear();AT.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;OUT=null;BUSCA='';BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
+function reset(){col=null;dirty.clear();touched.clear();AT.clear();clearTimeout(ftimer);sending=null;USER=null;started=false;SH=null;PEND_AT=0;BUSCA='';BASE.clear();WIPED.clear();OLD.clear();WROTE=NEWS=false;clearTimeout(ptimer);const s=$('#sheet');s.hidden=true;s.innerHTML='';
   Object.assign(S,{profile:null,days:{},weights:{},kit:{recipes:[],stock:[],products:[]},shop:{items:[]},real:null,tripEdit:null,view:'hoje',date:today(),example:false,sync:'local'})}
 /* Saiu da conta.
    - Pelo botão Sair, desta aba ou de outra (byButton): sai do aparelho o que a conta já tem e o que a pessoa leu no aviso
@@ -670,7 +660,7 @@ let ACCEPTED={de:0,docs:[]}; // o retrato do que a pessoa aceitou perder nesta s
 let LEFT=null; // saiu por fora: quando cada documento da fila desta aba tinha sido alterado, para o aviso 'botao' que vier atrás
 let HEARD=null; // o aviso 'botao' que chegou com esta aba ainda dentro da conta: vale para a saída que vem logo atrás
 let LEAVING=false; // o botão Sair desta aba está em andamento: o SIGNED_OUT que vier é dele
-let BUSYOUT=false,OUT=null; // o botão Sair está perguntando às abas; o que o último aviso de saída mostrou ({n, fora})
+let BUSYOUT=false; // o botão Sair está perguntando às abas; o que o aviso mostrou fica em SH.out ({n, fora, ret})
 /* A marca da saída pelo botão: id da conta e hora, sem dado nenhum, gravada no aparelho assim que a sessão TERMINA, nunca
    antes: gravada antes, se a aba do botão fechasse no meio de uma saída lenta, a marca ficava com a sessão de pé e outra
    aba tomava uma saída por fora, muito depois, como "foi pelo botão" e apagava a fila sem aviso (LEO-16). A aba
@@ -706,6 +696,28 @@ BYE?.addEventListener('message',ev=>{const m=ev.data;if(!m)return;
 let leavingT=null;
 function leavingUi(on){clearTimeout(leavingT);$('#scroll').inert=$('#nav').inert=on;const t=$('#toast');
   if(on)leavingT=setTimeout(()=>{clearTimeout(tt);t.textContent='Saindo…';t.hidden=false},300);else if(t.textContent==='Saindo…')t.hidden=true}
+/* O botão Sair. Com alteração que ainda não chegou à conta, NESTA aba ou em outra aba do Manga, pergunta antes: saindo, a cópia
+   deste aparelho é apagada e a outra aba sai junto. "Sair mesmo assim" (sure) pergunta de novo às abas: se apareceu mais coisa
+   por enviar desde o aviso, o aviso é refeito em vez de sair. Fila do Real ou do Aranda não se perde ao sair por aqui, mas a
+   pessoa fica sabendo antes (item 17). */
+async function sair(sure){const u=USER,sh=SH,before=lsCopy();if(BUSYOUT||(sure&&sh?.t!=='sair'))return;BUSYOUT=true;let ret,fora=0,viz='';
+  try{if(col&&dirty.size&&!sure)await flush();ret=retrato();fora=await pendingInOtherTabs(before);viz=ficaGuardado(await filaNosVizinhos('manga',u))}finally{BUSYOUT=false}
+  if(USER!==u||!started||SH!==sh)return; // saiu por fora, ou tocou em "Ficar", enquanto perguntava
+  const n=pendReal().length,shown=sure?sh.out:null;
+  if((n||fora||viz)&&(!shown||n>shown.n||fora>shown.fora)){
+    const p=[n||fora?(shown?'Apareceu mais uma alteração. ':'')+'O Manga tem alterações que ainda não foram para a conta. Se sair agora, elas se perdem.':'',fora?'Sair aqui também sai da outra aba do Manga.':'',viz];
+    return dialogo({t:'sair',out:{n,fora,ret}},n||fora?'Sair sem enviar?':'Sair agora?',p,'logoutgo',n||fora?'Sair mesmo assim':'Sair')}
+  if(sure)closeSheet();signOut(shown?shown.ret:ret)}
+/* Pergunta em que ficar é o melhor caminho: "Ficar" é o botão principal. */
+function dialogo(sh,titulo,textos,acao,ir){SH=sh;openSheet(`<h2 class="j" id="dl-t" style="font-size:22px;font-weight:600">${titulo}</h2><div class="sh-b" id="dl-d">${textos.filter(Boolean).map(t=>`<p>${esc(t)}</p>`).join('')}</div><button class="btn" data-a="close">Ficar</button><button class="btn ghost" data-a="${acao}">${ir}</button>`);
+  const d=$('#sheet .sh');d.setAttribute('role','alertdialog');d.setAttribute('aria-labelledby','dl-t');d.setAttribute('aria-describedby','dl-d');$('#sheet [data-a="close"]').focus()}
+/* Atalho para o Real: a lista de compras segue antes de a página mudar (SB-3, atalho.js). O Real reserva a ida ao mercado a partir dela. */
+let irAoReal=null;
+function esperaReal(on){const t=$('#toast');clearTimeout(irT);if(on)irT=setTimeout(()=>{clearTimeout(tt);t.textContent='Enviando para o Real…';t.hidden=false},300);else if(t.textContent==='Enviando para o Real…')t.hidden=true}
+let irT=null;
+ligarAtalhos({pastas:()=>atalhos(PASTAS).filter(a=>a.id==='real').map(a=>a.href),falta:()=>started&&pendReal().length>0,espera:esperaReal,
+  enviar:async()=>{clearTimeout(ftimer);for(let i=0;i<2&&pendReal().length;i++){while(flushing)await new Promise(r=>setTimeout(r,40));await flush()}},
+  perguntar:()=>!pendReal().includes('shop')||new Promise(ok=>{irAoReal=ok;dialogo({t:'ir'},'Abrir o Real agora?',['A lista de compras ainda não foi para a conta. O Real pode abrir sem ela.','Ela fica guardada aqui e segue quando a internet voltar.'],'irreal','Abrir o Real')})});
 /* Encerra a sessão só neste aparelho (os outros aparelhos seguem dentro). Se a saída falhar e a sessão continuar de pé,
    nada é apagado e a pessoa é avisada. */
 async function signOut(ret=retrato()){if(LEAVING)return;ACCEPTED=ret;let still=false;const uid=USER,alive=async()=>{try{return !!(await supabase.auth.getSession()).data?.session}catch(e){return true}};
