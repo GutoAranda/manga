@@ -4,6 +4,7 @@ import { TACO } from './taco.js';
 import { scanLive, lookupEAN } from './barcode.js';
 import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, waitingCopy, waitUntil, COPY_WAIT_DAYS, TAB_COPY, tabCopy, tabCopies, adoptDoc, mergeTabs, cleanDoc, sameDoc, leftByButton, pendingElsewhere, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
+import { avisoDosVizinhos, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
 const PASTAS={aranda:import.meta.env.VITE_PASTA_ARANDA,real:import.meta.env.VITE_PASTA_REAL};
 /* ---------- utilidades ---------- */
@@ -547,11 +548,13 @@ const ACT={
    // Com alteração que ainda não chegou à conta, NESTA aba ou em outra aba do Manga, pergunta antes: saindo, a cópia
    // deste aparelho é apagada e a outra aba sai junto. "Sair mesmo assim" pergunta de novo às abas: se apareceu mais
    // coisa por enviar desde o aviso, o aviso é refeito em vez de sair.
-   let fora=0;try{if(col&&dirty.size&&!sure)await flush();fora=await pendingInOtherTabs(before)}finally{BUSYOUT=false}
+   // Fila do Real ou do Aranda não se perde ao sair por aqui, mas a pessoa fica sabendo antes (item 17).
+   let fora=0,viz='';try{if(col&&dirty.size&&!sure)await flush();fora=await pendingInOtherTabs(before);viz=avisoDosVizinhos(await filaNosVizinhos('manga',u))}finally{BUSYOUT=false}
    if(USER!==u||!started)return; // saiu por fora enquanto perguntava
    const n=pendReal().length,shown=sure?OUT:null;
-   if((n||fora)&&(!shown||n>shown.n||fora>shown.fora)){OUT={n,fora};const b=$('[data-a="logout"]');if(b){b.dataset.sure='1';b.textContent='Sair mesmo assim'}
-     toast((shown?'Apareceu mais alteração por enviar. ':'')+(fora?(n?'Há alterações, nesta aba e em outra aba do Manga, que ainda não chegaram à conta.':'Há alterações em outra aba do Manga que ainda não chegaram à conta.')+' Saindo agora, elas se perdem, e a outra aba sai junto.':'Há alterações que ainda não chegaram à conta. Saindo agora, elas se perdem.'),fora?7000:0);return}
+   if((n||fora||viz)&&(!shown||n>shown.n||fora>shown.fora)){OUT={n,fora};const b=$('[data-a="logout"]');if(b){b.dataset.sure='1';b.textContent='Sair mesmo assim'}
+     if(!n&&!fora){toast(viz,9000);return}
+     toast((shown?'Apareceu mais alteração por enviar. ':'')+(fora?(n?'Há alterações, nesta aba e em outra aba do Manga, que ainda não chegaram à conta.':'Há alterações em outra aba do Manga que ainda não chegaram à conta.')+' Saindo agora, elas se perdem, e a outra aba sai junto.':'Há alterações que ainda não chegaram à conta. Saindo agora, elas se perdem.')+(viz?' '+viz:''),viz?11000:fora?7000:0);return}
    OUT=null;signOut()},
  pick:d=>{SH.pick=catalog().find(i=>i.n===d.n);SH.unit=null;drawAddBody()},unpick:()=>{SH.pick=null;drawAddBody()},
  unit:d=>{SH.unit=+d.i;SH.qty=U(SH.pick)[SH.unit][1]===1?100:1;drawAddBody()},
@@ -641,12 +644,15 @@ function reset(){col=null;dirty.clear();touched.clear();clearTimeout(ftimer);sen
    - Por fora (outra aba, Aranda ou Real no mesmo endereço, sessão vencida): se há alteração por enviar, fica no aparelho
      só o que falta enviar (dropIdleCopy), marcado com o id da conta e a data; é enviado quando a mesma conta voltar,
      descartado se outra entrar e descartado depois de COPY_WAIT_DAYS dias. Sem nada por enviar, tudo é apagado.
-   O Manga só mexe na própria chave (manga:v1): não toca em real:v1 nem no IndexedDB do Aranda. */
-function leave(byButton){if(!byButton&&USER&&pendIds().some(x=>x!=='avisos'))cacheLocal();reset();
-  if(byButton)wipeLocal();else dropIdleCopy();showLogin()}
+   Depois da própria cópia, enxuga a do Real e a do Aranda (vizinhos.js): sai do aparelho o que a conta já tem e fica o
+   que falta enviar. Não segura a tela de entrada, e só acontece com a sessão de fato encerrada. */
+function leave(byButton){if(LEAVING){sayByButton(USER);leavingUi(false)}if(!byButton&&USER&&pendIds().some(x=>x!=='avisos'))cacheLocal();reset();
+  if(byButton)wipeLocal();else dropIdleCopy();showLogin();enxugarVizinhos('manga')}
 let LEAVING=false; // o botão Sair desta aba está em andamento: o SIGNED_OUT que vier é dele
 let BUSYOUT=false,OUT=null; // o botão Sair está perguntando às abas; o que o último aviso de saída mostrou ({n, fora})
-/* A marca da saída pelo botão: id da conta e hora, sem dado nenhum, gravada no aparelho ANTES de encerrar a sessão. A aba
+/* A marca da saída pelo botão: id da conta e hora, sem dado nenhum, gravada no aparelho assim que a sessão TERMINA, nunca
+   antes: gravada antes, se a aba do botão fechasse no meio de uma saída lenta, a marca ficava com a sessão de pé e outra
+   aba tomava uma saída por fora, muito depois, como "foi pelo botão" e apagava a fila sem aviso (LEO-16). A aba
    que recebe a saída (na hora ou ao acordar, muito depois) lê a marca: se já estava dentro quando ela foi gravada, a
    saída foi pelo botão de alguma aba do Manga e nada fica no aparelho (leftByButton, docs.js). */
 const MK='manga:saiu';let SINCE=0; // quando esta aba entrou na conta
@@ -656,6 +662,8 @@ const byButtonMark=()=>{let m=null;try{m=JSON.parse(localStorage.getItem(MK)||'n
    fechada) é coberta pelo que ela deixou no aparelho: a fila dela (manga:pend:*) e a cópia como estava antes. */
 const BYE=(()=>{try{return new BroadcastChannel('manga:saida')}catch(e){return null}})();
 const byeSay=m=>{try{BYE?.postMessage(m)}catch(e){}};
+/** A saída pelo botão terminou: grava a marca e só então avisa as outras abas do Manga. */
+function sayByButton(uid){try{if(uid)localStorage.setItem(MK,JSON.stringify({uid,t:Date.now()}))}catch(e){}byeSay({by:'botao'})}
 let ASK=null; // { q, got: Map(aba -> quantos) } enquanto esta aba espera as respostas
 async function pendingInOtherTabs(before){const mine=pendReal(),ask=BYE?{q:`${TAB}-${Date.now()}`,got:new Map()}:null;
   if(ask){ASK=ask;byeSay({by:'pergunta',q:ask.q});await new Promise(r=>setTimeout(r,400));if(ASK===ask)ASK=null}
@@ -666,19 +674,23 @@ BYE?.addEventListener('message',ev=>{const m=ev.data;if(!m)return;
   if(m.by==='pergunta'){if(started&&!S.example&&typeof m.q==='string')byeSay({by:'resposta',q:m.q,tab:TAB,n:pendReal().length});return}
   if(m.by==='gravei'){if(started&&col&&m.uid===USER)pullSoon();return}
   if(m.by==='resposta'){if(ASK&&m.q===ASK.q&&typeof m.tab==='string')ASK.got.set(m.tab,m.n);return}
-  if(m.by!=='botao'||started)return; // ainda dentro: a saída vem a seguir e a marca do aparelho (MK) diz que foi pelo botão
+  if(m.by!=='botao'||started)return; // ainda dentro: a marca do aparelho (MK), já gravada, diz que a saída foi pelo botão
   wipeLocal();$('#lg-wait')?.remove()}); // já saiu (e pode ter guardado a cópia à espera): apaga, e o aviso da entrada sai junto
+/* Sem internet e com o acesso vencido, a biblioteca leva até meio minuto para sair. Nesse tempo a tela fica parada: o que
+   a pessoa digitasse seria apagado junto, sem aviso. Se demorar, diz "Saindo…". */
+let leavingT=null;
+function leavingUi(on){clearTimeout(leavingT);$('#scroll').inert=$('#nav').inert=on;const t=$('#toast');
+  if(on)leavingT=setTimeout(()=>{clearTimeout(tt);t.textContent='Saindo…';t.hidden=false},300);else if(t.textContent==='Saindo…')t.hidden=true}
 /* Encerra a sessão só neste aparelho (os outros aparelhos seguem dentro). Se a saída falhar e a sessão continuar de pé,
    nada é apagado e a pessoa é avisada. */
-async function signOut(){let still=false;const alive=async()=>{try{return !!(await supabase.auth.getSession()).data?.session}catch(e){return true}};
-  let prev=null;try{prev=localStorage.getItem(MK);if(USER)localStorage.setItem(MK,JSON.stringify({uid:USER,t:Date.now()}))}catch(e){} // sem armazenamento: não há cópia para apagar
-  LEAVING=true;byeSay({by:'botao'});try{const {error}=await supabase.auth.signOut({scope:'local'});if(error)still=await alive()}catch(e){still=await alive()}
-  if(still){LEAVING=false;try{if(prev==null)localStorage.removeItem(MK);else localStorage.setItem(MK,prev)}catch(e){}toast('Não foi possível sair agora. Nada foi apagado deste aparelho. Tente de novo.');return}
-  if(started)leave(true);else wipeLocal();LEAVING=false}
+async function signOut(){if(LEAVING)return;let still=false;const uid=USER,alive=async()=>{try{return !!(await supabase.auth.getSession()).data?.session}catch(e){return true}};
+  LEAVING=true;leavingUi(true);try{const {error}=await supabase.auth.signOut({scope:'local'});if(error)still=await alive()}catch(e){still=await alive()}
+  if(started&&USER===uid&&(still||sessaoGuardada())){LEAVING=false;leavingUi(false);toast('Não foi possível sair agora. Nada foi apagado deste aparelho. Tente de novo.');return}
+  if(started&&USER===uid)leave(true);LEAVING=false} // o normal é já ter saído, no SIGNED_OUT
 function start(uid){if(started&&uid!==USER)reset(); // entrou outra conta sem passar pela saída: nada da anterior fica na memória
   if(started)return;started=true;USER=uid;SINCE=Date.now();$('#nav').hidden=false;loadLocal(uid);adoptTabs(); // o que outra aba deixou por enviar entra antes de decidir o dia de exemplo
   // Sem os dados inteiros neste aparelho, a tela diz que está buscando; o dia de exemplo espera a conta dizer que é vazia (initRemote).
   if(WHOLE!=='all')BUSCA='busca';else if(semNada()){S.example=true;buildExample()}
   S.view=hashView();render();if(NOTICE){toast(NOTICE,7000);NOTICE=''}initRemote(uid).catch(()=>{})}
 if(!supabase){$('#scroll').innerHTML='<div class="login"><h1 class="h1">Configuração pendente</h1><p class="mut">Falta informar o projeto Supabase em web/.env. Veja o README.</p></div>';$('#nav').hidden=true}
-else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT')leave(LEAVING||byButtonMark());else if(ev==='INITIAL_SESSION'){dropIdleCopy();showLogin()}})} // abriu sem sessão: cópia sem nada por enviar é apagada
+else{supabase.auth.onAuthStateChange((ev,s)=>{if(s)start(s.user.id);else if(ev==='SIGNED_OUT')leave(LEAVING||byButtonMark());else if(ev==='INITIAL_SESSION'){dropIdleCopy();showLogin();enxugarVizinhos('manga')}})} // abriu sem sessão: cópia sem nada por enviar é apagada, aqui e nos vizinhos

@@ -89,6 +89,8 @@ Os três apps usam a mesma conta e vão ficar no mesmo endereço, cada um numa p
   são guardados na segunda carga, então a primeira visita, sozinha, ainda não basta para abrir sem rede.
 - **Política de conteúdo** (`web/index.html`): só roda script do próprio site; a rede fala com o próprio site, o
   Supabase e o Open Food Facts. Mudou o trecho de script em linha? Rode `node scripts/csp-hash.cjs --gravar`.
+- **Sair enxuga os três.** Ao sair pelo Manga, a cópia do Real e a do Aranda perdem o que a conta já tem e guardam o que
+  falta enviar (`web/src/vizinhos.js`, igual nos três repositórios; regra no `INTEGRACAO.md` do Real).
 - **Conta sem responder.** Em aparelho sem os dados, as telas dizem "Buscando seus dados…"; se falhar, oferecem "Tentar
   de novo". O dia de exemplo só abre depois que a conta responde que está vazia.
 - **Atalhos** para o Aranda e o Real: aparecem em "Metas e progresso" quando a pasta de cada um estiver em `web/.env`
