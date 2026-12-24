@@ -5,6 +5,7 @@ import { scanLive, lookupEAN } from './barcode.js';
 import { cleanDay, cleanProfile, cleanWeights, cleanKit, cleanShop, docId, readCopy, mergeLate, keepNew, isModel, waitingCopy, waitUntil, COPY_WAIT_DAYS, TAB_COPY, tabCopy, tabCopies, adoptDoc, mergeTabs, cleanDoc, sameDoc, leftByButton, textoDoDoc, retratoDaSaida, semOsAceitos, separaPelaHora, pendingElsewhere, tripKey, tripSpent, tripDone, setTripSpent, keepSpentOnBought, parseMoney, brl, realTrips, reservedFor } from './docs.js';
 import { atalhos } from './irmaos.js';
 import { ligarAtalhos } from './atalho.js';
+import { aoSair, aoVivo } from './aovivo.js';
 import { ficaGuardado, enxugarVizinhos, filaNosVizinhos, sessaoGuardada } from './vizinhos.js';
 /* Pastas dos apps irmãos no endereço comum: vêm da configuração de build (web/.env). Sem pasta, o atalho não aparece. */
 const PASTAS={aranda:import.meta.env.VITE_PASTA_ARANDA,real:import.meta.env.VITE_PASTA_REAL};
@@ -185,7 +186,7 @@ async function flush(){if(flushing||!col)return;flushing=true;const c=col;
       dirty.add(id);if(e&&e.code==='unavailable')setTimeout(flush,5000);else toast('Não deu para salvar na conta agora. Os dados seguem neste aparelho.');break}
     finally{sending=null}}
   flushing=false;if(col===c)cacheLocal();else if(col&&dirty.size)flush();
-  if(col===c&&WROTE){WROTE=false;byeSay({by:'gravei',uid:USER})}
+  if(col===c&&WROTE){WROTE=false;byeSay({by:'gravei',uid:USER});VIVO?.avisar()}
   if(col===c&&NEWS){NEWS=false;redraw()}}
 let WROTE=false,NEWS=false,SENT=0; // esta aba gravou algo (as outras são avisadas); chegou algo de fora no envio; quantos documentos já foram
 /* Envia UM documento: lê como ele está na conta agora, põe por cima só o que esta aba mudou (mergeTabs, docs.js) e grava só
@@ -206,7 +207,9 @@ async function sendDoc(c,id){
     if(done){m?BASE.set(id,cleanDoc(id,sent)):BASE.delete(id);WROTE=true;SENT++;return}}
   throw {code:'unavailable'}} // disputado quatro vezes seguidas: fica na fila e tenta de novo daqui a pouco
 /** Redesenha a tela, se a pessoa não está com uma folha aberta nem digitando. */
-function redraw(){const a=document.activeElement;if(!SH&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value))render()}
+function redraw(){const a=document.activeElement;if(!SH&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value))renderNoLugar()}
+/** Redesenha e devolve o foco ao mesmo botão ou campo: novidade que chega sozinha não tira a pessoa de onde está. */
+function renderNoLugar(){const a=document.activeElement,s=!a||a===document.body?'':a.id?'#'+CSS.escape(a.id):a.dataset?.a?`[data-a="${CSS.escape(a.dataset.a)}"]${a.dataset.id?`[data-id="${CSS.escape(a.dataset.id)}"]`:''}${a.dataset.v?`[data-v="${CSS.escape(a.dataset.v)}"]`:''}`:'';render();if(s)$(s)?.focus({preventScroll:true})}
 /* Traz da conta o que outra aba (ou outro aparelho) gravou: ao voltar para a frente e quando outra aba avisa que gravou.
    O que esta aba tem por enviar continua por cima. Com folha aberta ou envio em andamento, espera. */
 let ptimer=null,pulling=false;
@@ -258,7 +261,13 @@ async function initRemote(uid){if(connecting||col||uid!==USER)return;connecting=
 async function loadReal(){const u=USER;if(!u||!supabase||S.example)return;let t=null;
   try{const {data,error}=await supabase.from('real_docs').select('data').eq('user_id',u).eq('id','plan').maybeSingle();if(!error)t=realTrips(data?.data)}catch(e){}
   if(USER!==u)return;const was=JSON.stringify(S.real);S.real=t;
-  if(was!==JSON.stringify(t)&&S.view==='compras'&&!SH&&!$('#scroll').contains(document.activeElement))render()}
+  if(was!==JSON.stringify(t)&&S.view==='compras')redraw()}
+/* Sem tocar em nada: o que muda no Real ou em outro aparelho aparece aqui, e o que mudou aqui segue ao sair (aovivo.js). */
+const VIVO=supabase?aoVivo({livre:()=>started&&!!col&&!S.example&&!SH&&!flushing&&!pulling&&!dirty.size&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''),
+  sonda:async()=>{const u=USER,[d,r]=await Promise.all([supabase.from('manga_docs').select('id,updated_at').eq('user_id',u).order('id'),supabase.from('real_docs').select('updated_at').eq('user_id',u).eq('id','plan').maybeSingle()]);
+    return d.error?null:JSON.stringify([u,d.data,r.error?null:r.data])},
+  buscar:async()=>{await pull();await loadReal()}}):null;
+aoSair(()=>{if(started&&col&&dirty.size){clearTimeout(ftimer);flush()}});
 addEventListener('online',()=>{if(col&&dirty.size)flush();else if(!col&&USER)initRemote(USER).catch(()=>{})});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!USER)return;if(started&&adoptTabs()&&!SH)render();if(!col)initRemote(USER).catch(()=>{});else{pullSoon(0);loadReal()}});
 
